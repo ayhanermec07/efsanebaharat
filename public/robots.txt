@@ -10,5 +10,6 @@ Disallow: /bayi-
 Disallow: /xml-
 Disallow: /odeme-
 Disallow: /sorularim
+Disallow: /email-templates/
 
 Sitemap: https://www.efsanebaharat.com/sitemap.xml
