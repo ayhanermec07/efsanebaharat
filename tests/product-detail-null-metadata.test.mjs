@@ -4,6 +4,14 @@ import { createRequire } from 'node:module'
 import test from 'node:test'
 
 const ts = createRequire(import.meta.url)('typescript')
+const stockPrices = (() => {
+  const code = ts.transpileModule(fs.readFileSync(new URL('../src/lib/stock-prices.ts', import.meta.url), 'utf8'), {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+  }).outputText
+  const module = { exports: {} }
+  new Function('exports', 'module', 'require', code)(module.exports, module, () => ({}))
+  return module.exports
+})()
 async function loadProduct(product, stocks=[{ id: 'stock', fiyat:10, stok_grubu: 'hepsi', min_siparis_miktari: 1 }]) {
   const source = fs.readFileSync(new URL('../src/pages/UrunDetay.tsx', import.meta.url), 'utf8')
   const ast = ts.createSourceFile('UrunDetay.tsx', source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX)
@@ -16,7 +24,12 @@ async function loadProduct(product, stocks=[{ id: 'stock', fiyat:10, stok_grubu:
   const code = ts.transpileModule(`const run = ${loader}`, { compilerOptions: { target: ts.ScriptTarget.ES2020 } }).outputText
   const calls = []
   const state = { product: null, loadState: null, loading: null }
-  const client = { from(table) {
+  const client = { rpc: async (name, args) => {
+    calls.push(`rpc:${name}`)
+    assert.deepEqual(args, { p_urun_ids: ['product'] })
+    // Sunucu yalnız geçerli fiyatlı satırları döndürür; testte ham değer aynen iletilir.
+    return { data: stocks.map((stock) => ({ id: stock.id, urun_id: 'product', fiyat: stock.fiyat })), error: null }
+  }, from(table) {
     let nullId = false
     calls.push(table)
     const query = {
@@ -31,8 +44,9 @@ async function loadProduct(product, stocks=[{ id: 'stock', fiyat:10, stok_grubu:
     }
     return query
   } }
-  const run = new Function('id','musteriData','supabase','requestSequence','setLoading','setLoadState','setUrun','setSecilenStok','setSecilenGorsel','setMiktar',code+'; return run')(
+  const run = new Function('id','musteriData','supabase','requestSequence','setLoading','setLoadState','setUrun','setSecilenStok','setSecilenGorsel','setMiktar','loadViewerPrices','attachViewerPrices','STOREFRONT_STOCK_COLUMNS',code+'; return run')(
     'product', null, client, { current: 0 }, value => { state.loading = value }, value => { state.loadState = value }, value => { state.product = value }, () => {}, () => {}, () => {},
+    stockPrices.loadViewerPrices, stockPrices.attachViewerPrices, stockPrices.STOREFRONT_STOCK_COLUMNS,
   )
   await run()
   return { state, calls }
@@ -46,6 +60,7 @@ test('kategori veya marka olmadan ürün detayı ve stok seçenekleri yüklenir'
   assert.equal(state.product.kategoriler, null)
   assert.equal(state.product.markalar, null)
   assert.ok(!calls.includes('kategoriler') && !calls.includes('markalar'))
+  assert.ok(calls.includes('rpc:viewer_stock_prices'), 'fiyat izleyiciye göre sunucudan alınır')
 })
 
 test('atanmış kategori ve marka normal olarak yüklenir', async () => {
@@ -55,6 +70,6 @@ test('atanmış kategori ve marka normal olarak yüklenir', async () => {
 })
 
 test('sıfır, eksik ve sonsuz fiyatlı varyant ürün detayından seçilemez',async()=>{
- const {state}=await loadProduct({id:'product'},[0,null,undefined,Infinity,NaN,-1,29.5].map(fiyat=>({fiyat,stok_grubu:'hepsi'})))
+ const {state}=await loadProduct({id:'product'},[0,null,undefined,Infinity,NaN,-1,29.5].map((fiyat,i)=>({id:`s${i}`,urun_id:'product',fiyat,stok_grubu:'hepsi'})))
  assert.deepEqual(state.product.urun_stoklari.map(x=>x.fiyat),[29.5])
 })

@@ -1,10 +1,10 @@
 // Fiyat görünürlüğü tek yerden yönetilir.
 //
-// Şu an dükkândaki toptan fiyatlar sisteme yüklü olduğu için fiyatlar yalnız
-// onaylı bayilere, XML müşterilerine ve yöneticilere gösterilir. Perakende
-// (internet) fiyatları hazır olduğunda PUBLIC_PRICES_ENABLED = true yapılması
-// yeterlidir: herkese fiyat, sepet ve Google'a fiyat bilgisi geri açılır.
-export const PUBLIC_PRICES_ENABLED = false
+// Perakende fiyat (toptan × commerce_configuration.retail_markup, üst adıma
+// yuvarlanmış) sunucuda hesaplanır; ziyaretçi ve müşteri perakende, bayi ve XML
+// müşterisi toptan fiyat görür. Ham toptan fiyat anonim ziyaretçiye verilmez.
+// false yapılırsa fiyatlar yeniden yalnız bayi/XML müşterisi/yöneticiye görünür.
+export const PUBLIC_PRICES_ENABLED = true
 
 const PRICE_VIEWER_TYPES = new Set(['bayi', 'xml_musteri', 'admin'])
 

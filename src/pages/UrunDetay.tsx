@@ -18,6 +18,7 @@ import type { CatalogCategory } from '../lib/catalog'
 import { applyProductSeo, clearProductSeo } from '../lib/productSeo'
 import { canSeePrices, PUBLIC_PRICES_ENABLED } from '../lib/price-visibility'
 import PriceLocked from '../components/PriceLocked'
+import { attachViewerPrices, loadViewerPrices, STOREFRONT_STOCK_COLUMNS } from '../lib/stock-prices'
 
 export default function UrunDetay() {
   const { id } = useParams()
@@ -86,22 +87,24 @@ export default function UrunDetay() {
 
     const results = await Promise.all([
       supabase.from('urun_gorselleri').select('*').eq('urun_id', data.id).order('sira_no'),
-      supabase.from('urun_stoklari').select('*').eq('urun_id', data.id).eq('aktif_durum', true),
+      supabase.from('urun_stoklari').select(STOREFRONT_STOCK_COLUMNS).eq('urun_id', data.id).eq('aktif_durum', true),
+      loadViewerPrices(supabase, [data.id]).then((rows) => ({ data: rows, error: null }), (error) => ({ data: null, error })),
       data.kategori_id ? supabase.from('kategoriler').select('*').eq('id', data.kategori_id).maybeSingle() : Promise.resolve({ data: null, error: null }),
       data.marka_id ? supabase.from('markalar').select('*').eq('id', data.marka_id).maybeSingle() : Promise.resolve({ data: null, error: null })
     ])
     if (requestId !== requestSequence.current) return
-    const [{ data: gorseller, error: gorsellerError }, { data: stoklar, error: stoklarError }, { data: kategori, error: kategoriError }, { data: marka, error: markaError }] = results
-    if (gorsellerError || stoklarError || kategoriError || markaError) {
+    const [{ data: gorseller, error: gorsellerError }, { data: stokSatirlari, error: stoklarError }, { data: fiyatlar, error: fiyatError }, { data: kategori, error: kategoriError }, { data: marka, error: markaError }] = results
+    if (gorsellerError || stoklarError || fiyatError || kategoriError || markaError) {
       setLoadState('error')
       setLoading(false)
       return
     }
 
-    const filtreliStoklar = stoklar?.filter(s =>
+    const stoklar = attachViewerPrices(stokSatirlari || [], fiyatlar || [])
+    const filtreliStoklar = stoklar.filter(s =>
       Number.isFinite(Number(s.fiyat)) && Number(s.fiyat)>0 &&
       (!s.stok_grubu || s.stok_grubu === 'hepsi' || s.stok_grubu === musteriTipi)
-    ) || []
+    )
 
     setUrun({
       ...data,

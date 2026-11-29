@@ -6,6 +6,7 @@ import CatalogToolbar from '../components/CatalogToolbar'
 import { useAuth } from '../contexts/AuthContext'
 import { supabase } from '../lib/supabase'
 import { fetchInBatches } from '../utils/supabaseBatch'
+import { attachViewerPrices, loadViewerPrices, STOREFRONT_STOCK_COLUMNS } from '../lib/stock-prices'
 import { ArtDecoration } from '../components/ArtDecoration'
 import '../components/category-artwork.css'
 
@@ -36,7 +37,7 @@ export default function EnCokSatan() {
     const kategoriIds = [...new Set(urunlerData.map(u => u.kategori_id).filter(Boolean))]
     const markaIds = [...new Set(urunlerData.map(u => u.marka_id).filter(Boolean))]
 
-    const [{ data: kategoriler }, { data: markalar }, { data: stoklar }, { data: gorseller }] = await Promise.all([
+    const [{ data: kategoriler }, { data: markalar }, { data: stokSatirlari }, { data: gorseller }, fiyatlar] = await Promise.all([
       fetchInBatches(kategoriIds, batchIds =>
         supabase.from('kategoriler').select('id, kategori_adi').in('id', batchIds)
       ),
@@ -44,16 +45,18 @@ export default function EnCokSatan() {
         supabase.from('markalar').select('id, marka_adi').in('id', batchIds)
       ),
       fetchInBatches(ids, batchIds =>
-        supabase.from('urun_stoklari').select('*').in('urun_id', batchIds).eq('aktif_durum', true)
+        supabase.from('urun_stoklari').select(STOREFRONT_STOCK_COLUMNS).in('urun_id', batchIds).eq('aktif_durum', true)
       ),
       fetchInBatches(ids, batchIds =>
         supabase.from('urun_gorselleri').select('*').in('urun_id', batchIds).order('sira_no')
-      )
+      ),
+      loadViewerPrices(supabase, ids)
     ])
+    const stoklar = attachViewerPrices(stokSatirlari || [], fiyatlar)
 
     const musteriTipi = musteriData?.musteri_tipi || 'musteri'
     const list = urunlerData.map(urun => {
-      const urunStoklari = stoklar?.filter(s => s.urun_id === urun.id) || []
+      const urunStoklari = stoklar.filter(s => s.urun_id === urun.id)
       const filtreliStoklar = urunStoklari.filter(s =>
         !s.stok_grubu || s.stok_grubu === 'hepsi' || s.stok_grubu === musteriTipi
       )
