@@ -22,6 +22,16 @@ Use this skill when the user:
 
 The Skills CLI (`npx skills`) is the package manager for the open agent skills ecosystem. Skills are modular packages that extend agent capabilities with specialized knowledge, workflows, and tools.
 
+**Cloud sessions (Claude Code on the web):** Node's built-in `fetch` ignores
+`HTTPS_PROXY` there, so `npx skills find` silently returns "No skills found".
+Always prefix skills commands with `NODE_USE_ENV_PROXY=1`, for example:
+
+```bash
+NODE_USE_ENV_PROXY=1 npx -y skills find react
+```
+
+The environment's network allowlist must include `skills.sh` and `www.skills.sh`.
+
 **Key commands:**
 
 - `npx skills find [query] [--owner <owner>]` - Search for skills interactively or by keyword, optionally scoped to a GitHub owner
