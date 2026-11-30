@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { supabase } from '../../lib/supabase'
+import { ADMIN_STOCK_COLUMNS } from '../../lib/stock-prices'
 import { AlertTriangle, Package, X } from 'lucide-react'
 import StokYonetimi from '../../components/admin/StokYonetimi'
 
@@ -32,7 +33,7 @@ export default function StokAzalan() {
       // Tüm aktif stokları çek
       const { data: stoklar } = await supabase
         .from('urun_stoklari')
-        .select('*')
+        .select(ADMIN_STOCK_COLUMNS)
         .eq('aktif_durum', true)
       
       if (stoklar && stoklar.length > 0) {

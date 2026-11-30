@@ -4,9 +4,10 @@ import toast from 'react-hot-toast'
 import { FileText, PackagePlus, Plus, Search, ShoppingBag, Upload, X } from 'lucide-react'
 import { useAuth } from '../contexts/AuthContext'
 import { supabase } from '../lib/supabase'
+import { attachViewerPrices, STOREFRONT_STOCK_COLUMNS } from '../lib/stock-prices'
 
 interface Stock { id: string; urun_id: string; birim_turu: string; birim_adedi?: number; birim_adedi_turu?: string; fiyat: number; stok_grubu?: string }
-interface Product { id: string; urun_adi: string; urun_kodu?: string; fiyat: number; stoklar: Stock[] }
+interface Product { id: string; urun_adi: string; urun_kodu?: string; stoklar: Stock[] }
 interface OrderItem { urun_id: string; urun_adi: string; birim_turu: string; birim_adedi?: number; birim_adedi_turu?: string; miktar: number; birim_fiyat: number }
 
 const stockKey = (stock: Pick<Stock, 'birim_turu' | 'birim_adedi' | 'birim_adedi_turu'>) => `${stock.birim_turu}|${stock.birim_adedi || 100}|${stock.birim_adedi_turu || stock.birim_turu}`
@@ -36,12 +37,14 @@ export default function XmlMusteriSiparis() {
   async function loadProducts() {
     try {
       setLoading(true)
-      const [{ data: productRows, error: productError }, { data: stockRows, error: stockError }] = await Promise.all([
-        supabase.from('urunler').select('id, urun_adi, urun_kodu, fiyat').eq('aktif_durum', true).eq('aktif', true).order('urun_adi'),
-        supabase.from('urun_stoklari').select('id, urun_id, birim_turu, birim_adedi, birim_adedi_turu, fiyat, stok_grubu').eq('aktif_durum', true).eq('aktif', true),
+      // Fiyat izleyiciye göre sunucuda gelir: XML müşterisi toptan fiyatı görür.
+      const [{ data: productRows, error: productError }, { data: stockRows, error: stockError }, { data: priceRows, error: priceError }] = await Promise.all([
+        supabase.from('urunler').select('id, urun_adi, urun_kodu').eq('aktif_durum', true).eq('aktif', true).order('urun_adi'),
+        supabase.from('urun_stoklari').select(STOREFRONT_STOCK_COLUMNS).eq('aktif_durum', true).eq('aktif', true),
+        supabase.rpc('viewer_stock_prices', { p_urun_ids: null }),
       ])
-      if (productError || stockError) throw productError || stockError
-      const stocks = (stockRows || []).filter((stock) => !stock.stok_grubu || stock.stok_grubu === 'hepsi' || stock.stok_grubu === 'xml_musteri') as Stock[]
+      if (productError || stockError || priceError) throw productError || stockError || priceError
+      const stocks = attachViewerPrices(stockRows || [], priceRows || []).filter((stock) => !stock.stok_grubu || stock.stok_grubu === 'hepsi' || stock.stok_grubu === 'xml_musteri') as Stock[]
       setProducts((productRows || []).map((product) => ({ ...product, stoklar: stocks.filter((stock) => stock.urun_id === product.id) })).filter((product) => product.stoklar.length > 0))
     } catch (error: any) { console.error(error); toast.error(error.message || 'Ürünler yüklenemedi') } finally { setLoading(false) }
   }
@@ -57,7 +60,7 @@ export default function XmlMusteriSiparis() {
   function selectProduct(product: Product) { setSelectedProductId(product.id); setSelectedStockKey(stockKey(product.stoklar[0])); setProductQuery(product.urun_adi) }
   function addItem() {
     if (!selectedProduct || !selectedStock) return toast.error('Önce bir ürün ve birim seçin')
-    const next: OrderItem = { urun_id: selectedProduct.id, urun_adi: selectedProduct.urun_adi, birim_turu: selectedStock.birim_turu, birim_adedi: selectedStock.birim_adedi, birim_adedi_turu: selectedStock.birim_adedi_turu || selectedStock.birim_turu, miktar: Math.max(1, Math.floor(Number(quantity) || 1)), birim_fiyat: Number(selectedStock.fiyat || selectedProduct.fiyat || 0) }
+    const next: OrderItem = { urun_id: selectedProduct.id, urun_adi: selectedProduct.urun_adi, birim_turu: selectedStock.birim_turu, birim_adedi: selectedStock.birim_adedi, birim_adedi_turu: selectedStock.birim_adedi_turu || selectedStock.birim_turu, miktar: Math.max(1, Math.floor(Number(quantity) || 1)), birim_fiyat: Number(selectedStock.fiyat || 0) }
     if (next.birim_fiyat <= 0) return toast.error('Bu ürün için geçerli fiyat bulunamadı')
     setItems((current) => { const index = current.findIndex((item) => itemKey(item) === itemKey(next)); return index < 0 ? [...current, next] : current.map((item, itemIndex) => itemIndex === index ? { ...item, miktar: item.miktar + next.miktar } : item) })
     setQuantity(1); setProductQuery(''); setSelectedProductId(''); setSelectedStockKey(''); toast.success('Ürün sipariş listesine eklendi')

@@ -8,6 +8,7 @@ import { orderPageRange, orderQueryFilters, ORDER_PAGE_SIZE } from '../../lib/ad
 import { formatPrice } from '../../lib/currency'
 import OrderReturn from '../../components/OrderReturn'
 import OrderDocumentDelivery from '../../components/admin/OrderDocumentDelivery'
+import { customerDisplayName } from '../../lib/customer-name'
 
 type OrderFilters = { search: string; status: string; from: string; to: string }
 const emptyFilters: OrderFilters = { search: '', status: '', from: '', to: '' }
@@ -269,7 +270,7 @@ export default function Siparisler() {
                 <tr key={siparis.id}>
                   <td className="px-6 py-4 text-sm font-medium text-gray-900">#{siparis.siparis_no}</td>
                   <td className="px-6 py-4 text-sm text-gray-600">
-                    {siparis.musteri?.ad} {siparis.musteri?.soyad}
+                    {customerDisplayName(siparis.musteri) || <span className="italic text-gray-400">İsim girilmemiş</span>}
                     {siparis.musteri?.email && <span className="block max-w-48 truncate text-xs text-gray-500" title={siparis.musteri.email}>{siparis.musteri.email}</span>}
                   </td>
                   <td className="px-6 py-4 text-sm text-gray-900 font-semibold">
@@ -337,7 +338,7 @@ export default function Siparisler() {
                 <div className="border-b pb-4">
                   <h3 className="font-semibold text-gray-900 mb-2">Müşteri Bilgileri</h3>
                   <p className="text-sm text-gray-600">
-                    {secilenSiparis.xml_musteri_adi || `${secilenSiparis.musteri?.ad || ''} ${secilenSiparis.musteri?.soyad || ''}`.trim() || 'Belirtilmemiş'}
+                    {secilenSiparis.xml_musteri_adi || customerDisplayName(secilenSiparis.musteri) || 'İsim girilmemiş'}
                   </p>
                   {secilenSiparis.musteri?.email && <p className="break-all text-sm text-gray-600">E-posta: {secilenSiparis.musteri.email}</p>}
                   {(secilenSiparis.telefon || secilenSiparis.musteri?.telefon) && <p className="break-words text-sm text-gray-600">Telefon: {secilenSiparis.telefon || secilenSiparis.musteri.telefon}</p>}

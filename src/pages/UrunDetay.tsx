@@ -18,7 +18,7 @@ import type { CatalogCategory } from '../lib/catalog'
 import { applyProductSeo, clearProductSeo } from '../lib/productSeo'
 import { canSeePrices, PUBLIC_PRICES_ENABLED } from '../lib/price-visibility'
 import PriceLocked from '../components/PriceLocked'
-import { attachViewerPrices, loadViewerPrices, STOREFRONT_STOCK_COLUMNS } from '../lib/stock-prices'
+import { attachViewerPrices, loadViewerPrices, PRODUCT_PUBLIC_COLUMNS, STOREFRONT_STOCK_COLUMNS } from '../lib/stock-prices'
 
 export default function UrunDetay() {
   const { id } = useParams()
@@ -67,7 +67,7 @@ export default function UrunDetay() {
     setSecilenGorsel(0)
     const { data, error } = await supabase
       .from('urunler')
-      .select('*')
+      .select(PRODUCT_PUBLIC_COLUMNS)
       .eq('id', id)
       .maybeSingle()
 

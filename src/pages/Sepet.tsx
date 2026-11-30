@@ -215,7 +215,7 @@ export default function Sepet() {
       }
       if (code === 'CART_VERSION_MISMATCH') await sepetiYenile()
       if (code === 'DELIVERY_CONTACT_REQUIRED') {
-        toast.error('Ödemeden önce hesabınızda teslimat adresi ve telefon numarası girin.')
+        toast.error('Ödemeden önce hesabınızda ad soyad, teslimat adresi ve telefon numarası girin.')
         navigate('/hesabim')
         return
       }

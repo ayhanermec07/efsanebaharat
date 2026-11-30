@@ -44,9 +44,9 @@ async function loadProduct(product, stocks=[{ id: 'stock', fiyat:10, stok_grubu:
     }
     return query
   } }
-  const run = new Function('id','musteriData','supabase','requestSequence','setLoading','setLoadState','setUrun','setSecilenStok','setSecilenGorsel','setMiktar','loadViewerPrices','attachViewerPrices','STOREFRONT_STOCK_COLUMNS',code+'; return run')(
+  const run = new Function('id','musteriData','supabase','requestSequence','setLoading','setLoadState','setUrun','setSecilenStok','setSecilenGorsel','setMiktar','loadViewerPrices','attachViewerPrices','STOREFRONT_STOCK_COLUMNS','PRODUCT_PUBLIC_COLUMNS',code+'; return run')(
     'product', null, client, { current: 0 }, value => { state.loading = value }, value => { state.loadState = value }, value => { state.product = value }, () => {}, () => {}, () => {},
-    stockPrices.loadViewerPrices, stockPrices.attachViewerPrices, stockPrices.STOREFRONT_STOCK_COLUMNS,
+    stockPrices.loadViewerPrices, stockPrices.attachViewerPrices, stockPrices.STOREFRONT_STOCK_COLUMNS, stockPrices.PRODUCT_PUBLIC_COLUMNS,
   )
   await run()
   return { state, calls }

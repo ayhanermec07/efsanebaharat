@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback, useRef } from 'react'
 import { supabase } from '../../lib/supabase'
+import { ADMIN_STOCK_COLUMNS, attachAdminPrices, loadAdminStockPrices } from '../../lib/stock-prices'
 import { Plus, Edit, Trash2, Save, X, Package } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { 
@@ -38,11 +39,17 @@ export default function StokYonetimi({ urunId, urunAdi }: StokYonetimiProps) {
     setLoading(true)
     const { data } = await supabase
       .from('urun_stoklari')
-      .select('*')
+      .select(ADMIN_STOCK_COLUMNS)
       .eq('urun_id', urunId)
       .order('created_at', { ascending: false })
 
-    if (data) setStoklar(data)
+    if (data) {
+      try {
+        setStoklar(attachAdminPrices(data, await loadAdminStockPrices(supabase, [urunId])))
+      } catch {
+        setStoklar(attachAdminPrices(data, new Map()))
+      }
+    }
     setLoading(false)
   }, [urunId])
 

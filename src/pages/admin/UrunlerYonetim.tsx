@@ -6,6 +6,8 @@ import { ImageUpload } from '../../components/ImageUpload'
 import AccessibleModal from '../../components/admin/AccessibleModal'
 import { deactivateProduct } from '../../lib/admin-product-deactivation'
 import { MANAGEMENT_PAGE_SIZE, managementPageRange, managementSearchPattern } from '../../lib/admin-management-query'
+import { formatPrice } from '../../lib/currency'
+import { loadAdminStockPrices, PRODUCT_PUBLIC_COLUMNS } from '../../lib/stock-prices'
 
 // Formdaki stok satırı. `id` yalnızca veritabanında var olan satırlarda bulunur;
 // kayıt komutu bu kimliği koruyarak günceller, yeni satırlar yeni UUID alır.
@@ -23,6 +25,10 @@ type StokSatiri = {
   aktif_durum: boolean
   xml_imported?: boolean
   kaynak_stok_id?: string | null
+  // Elle perakende fiyat (boş = toptan × çarpan, otomatik). Ayrı yönetici RPC'siyle kaydedilir.
+  perakende_fiyat?: number | null
+  perakende_ilk?: number | null
+  otomatik_perakende?: number | null
 }
 
 function yeniStokSatiri(): StokSatiri {
@@ -81,7 +87,7 @@ export default function UrunlerYonetim() {
     try {
       const range = managementPageRange(page)
       const pattern = managementSearchPattern(search)
-      let productQuery = supabase.from('urunler').select('*', { count: 'exact' })
+      let productQuery = supabase.from('urunler').select(PRODUCT_PUBLIC_COLUMNS, { count: 'exact' })
       if (pattern) productQuery = productQuery.ilike('urun_adi', pattern)
       // Manual fetching (no foreign keys - Supabase best practice)
       const [urunRes, katRes, markaRes] = await Promise.all([
@@ -156,6 +162,15 @@ export default function UrunlerYonetim() {
       })
       if (error || data?.error) throw new Error(await fonksiyonHataMesaji(error, data))
 
+      // Elle perakende fiyatlar ürün kaydından sonra yalnız değişen mevcut satırlar için yazılır.
+      const perakendeDegisen = stoklar
+        .filter(s => s.id && (s.perakende_fiyat ?? null) !== (s.perakende_ilk ?? null))
+        .map(s => ({ id: s.id, perakende_fiyat: s.perakende_fiyat ?? '' }))
+      if (perakendeDegisen.length > 0) {
+        const { error: perakendeHata } = await supabase.rpc('admin_set_retail_prices', { p_items: perakendeDegisen })
+        if (perakendeHata) toast.error('Ürün kaydedildi ancak perakende fiyat kaydedilemedi: ' + perakendeHata.message)
+      }
+
       const ozet = data?.result as { deactivated?: number } | undefined
       const guncelleme = Boolean(editingId)
       resetForm()
@@ -204,14 +219,16 @@ export default function UrunlerYonetim() {
 
     Promise.all([
       supabase.from('urun_stoklari')
-        .select('id, urun_id, birim_turu, birim_adedi, birim_adedi_turu, fiyat, stok_miktari, stok_birimi, min_siparis_miktari, stok_grubu, aktif_durum, xml_export, xml_imported, kaynak_stok_id')
+        .select('id, urun_id, birim_turu, birim_adedi, birim_adedi_turu, stok_miktari, stok_birimi, min_siparis_miktari, stok_grubu, aktif_durum, xml_export, xml_imported, kaynak_stok_id')
         .eq('urun_id', urun.id)
         .order('created_at', { ascending: true }),
-      supabase.from('urun_gorselleri').select('gorsel_url, sira_no').eq('urun_id', urun.id).order('sira_no', { ascending: true })
-    ]).then(([stokRes, gorselRes]) => {
+      supabase.from('urun_gorselleri').select('gorsel_url, sira_no').eq('urun_id', urun.id).order('sira_no', { ascending: true }),
+      // Ham toptan ve perakende fiyatlar yalnız yönetici RPC'sinden okunur.
+      loadAdminStockPrices(supabase, [urun.id]).then((prices) => ({ prices, error: null }), (error) => ({ prices: null, error }))
+    ]).then(([stokRes, gorselRes, fiyatRes]) => {
       if (istek !== duzenlemeIstegi.current) return
-      if (stokRes.error || gorselRes.error) {
-        toast.error('Ürün detayları yüklenemedi: ' + (stokRes.error || gorselRes.error)?.message)
+      if (stokRes.error || gorselRes.error || fiyatRes.error || !fiyatRes.prices) {
+        toast.error('Ürün detayları yüklenemedi: ' + (stokRes.error || gorselRes.error || fiyatRes.error)?.message)
         resetForm()
         return
       }
@@ -220,12 +237,16 @@ export default function UrunlerYonetim() {
         const birimTuru = kisaBirim(s.birim_turu)
         // Stok birimi yoksa birim türüne göre belirle
         const stokBirimi = s.stok_birimi ? kisaBirim(s.stok_birimi) : (birimTuru === 'adet' ? 'adet' : birimTuru === 'kg' ? 'kg' : 'gr')
+        const fiyatBilgisi = fiyatRes.prices?.get(s.id)
         return {
           id: s.id,
           birim_adedi: Number(s.birim_adedi) || 100,
           birim_adedi_turu: s.birim_adedi_turu || s.birim_turu,
           birim_turu: birimTuru,
-          fiyat: Number(s.fiyat) || 0,
+          fiyat: Number(fiyatBilgisi?.fiyat) || 0,
+          perakende_fiyat: fiyatBilgisi?.perakende_fiyat ?? null,
+          perakende_ilk: fiyatBilgisi?.perakende_fiyat ?? null,
+          otomatik_perakende: fiyatBilgisi?.otomatik_perakende ?? null,
           stok_miktari: Number(s.stok_miktari) || 0,
           stok_birimi: stokBirimi,
           min_siparis_miktari: Number(s.min_siparis_miktari) || 1,
@@ -528,6 +549,34 @@ export default function UrunlerYonetim() {
                             )}
                           </div>
                         )}
+                        {stok.id && (stoklar.some(s => s.kaynak_stok_id === stok.id) ? (
+                          <p className="col-span-2 sm:col-span-4 lg:col-span-9 text-xs text-gray-500">
+                            Bu gram stok kiloyla satılır; perakende fiyatı &quot;1 kg&quot; seçeneğinden girilir.
+                          </p>
+                        ) : (
+                          <div className="col-span-2 sm:col-span-4 lg:col-span-9 flex min-w-0 flex-wrap items-center gap-2 text-sm">
+                            <label htmlFor={`perakende-${index}`} className="font-medium text-gray-700">Perakende fiyat (TL)</label>
+                            <input
+                              id={`perakende-${index}`}
+                              type="number"
+                              min="0"
+                              step="0.01"
+                              inputMode="decimal"
+                              placeholder={stok.otomatik_perakende ? String(stok.otomatik_perakende) : 'Otomatik'}
+                              value={stok.perakende_fiyat ?? ''}
+                              onChange={(e) => {
+                                const val = e.target.value === '' ? null : parseFloat(e.target.value)
+                                setStoklar(prev => prev.map((s, i) => i === index ? { ...s, perakende_fiyat: val === null || isNaN(val) || val <= 0 ? null : val } : s))
+                              }}
+                              className="min-h-10 w-32 min-w-0 rounded border px-2 py-1 text-sm"
+                            />
+                            <span className="min-w-0 break-words text-xs text-gray-500">
+                              {stok.perakende_fiyat
+                                ? `Elle fiyat kullanılıyor. Otomatik fiyat: ${stok.otomatik_perakende ? formatPrice(stok.otomatik_perakende) : '—'}`
+                                : `Boş = otomatik (toptan × 1,7, 5 TL'ye yuvarlı): ${stok.otomatik_perakende ? formatPrice(stok.otomatik_perakende) : '—'}`}
+                            </span>
+                          </div>
+                        ))}
                         <input
                           type="number"
                           placeholder="100"

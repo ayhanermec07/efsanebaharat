@@ -33,6 +33,7 @@ test('yavaş stok kaydında ikinci tıklama eski varyant listesini göndermez; k
   new Function('require', 'exports', 'module', code)(name => {
     if (name === 'react') return hooks
     if (name === '../../lib/supabase') return { supabase }
+    if (name === '../../lib/stock-prices') return { ADMIN_STOCK_COLUMNS: 'id', attachAdminPrices: rows => rows, loadAdminStockPrices: async () => new Map() }
     if (name === '../../utils/birimDonusturucu') return { BIRIM_TURLERI: [], akilliBirimGoster: () => '', ondalikStokGoster: () => '' }
     if (name === 'react-hot-toast') return { default: { success() {}, error() {} }, __esModule: true }
     return require(name)

@@ -6,6 +6,7 @@ import { FileCode, RefreshCw, Download, Copy, Check, Key, Eye, EyeOff, Package, 
 import toast from 'react-hot-toast'
 import { generateXMLContent, downloadXML, generateSecureToken, copyToClipboard, XMLProduct } from '../../utils/xmlGenerator'
 import { fetchInBatches } from '../../utils/supabaseBatch'
+import { attachAdminPrices, loadAdminStockPrices } from '../../lib/stock-prices'
 
 interface SelectedProduct {
     id: string
@@ -206,11 +207,15 @@ export default function XMLYonetim() {
                 setUpdateIntervalMinutes(settings.update_interval_minutes || 30)
             }
 
-            const { data: stoklar } = await supabase
+            const { data: stokSatirlari } = await supabase
                 .from('urun_stoklari')
-                .select('id, urun_id, birim_adedi, birim_turu, fiyat, stok_miktari, stok_birimi')
+                .select('id, urun_id, birim_adedi, birim_turu, stok_miktari, stok_birimi')
                 .eq('xml_export', true)
                 .eq('aktif_durum', true)
+            // Ham toptan fiyat yalnız yönetici RPC'sinden okunur.
+            const stoklar = stokSatirlari && stokSatirlari.length > 0
+                ? attachAdminPrices(stokSatirlari, await loadAdminStockPrices(supabase, [...new Set(stokSatirlari.map(s => s.urun_id))]))
+                : []
 
             if (stoklar && stoklar.length > 0) {
                 const urunIds = [...new Set(stoklar.map(s => s.urun_id))]

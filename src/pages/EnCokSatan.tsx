@@ -6,7 +6,7 @@ import CatalogToolbar from '../components/CatalogToolbar'
 import { useAuth } from '../contexts/AuthContext'
 import { supabase } from '../lib/supabase'
 import { fetchInBatches } from '../utils/supabaseBatch'
-import { attachViewerPrices, loadViewerPrices, STOREFRONT_STOCK_COLUMNS } from '../lib/stock-prices'
+import { attachViewerPrices, loadViewerPrices, PRODUCT_PUBLIC_COLUMNS, STOREFRONT_STOCK_COLUMNS } from '../lib/stock-prices'
 import { ArtDecoration } from '../components/ArtDecoration'
 import '../components/category-artwork.css'
 
@@ -23,7 +23,7 @@ export default function EnCokSatan() {
   ) => {
     const { data: urunlerData, error: urunlerError } = await supabase
       .from('urunler')
-      .select('*')
+      .select(PRODUCT_PUBLIC_COLUMNS)
       .in('id', urunIds)
       .eq('aktif_durum', true)
 

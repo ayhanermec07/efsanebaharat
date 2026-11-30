@@ -2,6 +2,7 @@ import { ArtDecoration } from '../components/ArtDecoration'
 import { paymentStatusLabel } from '../lib/payment-methods'
 import { useCallback, useEffect, useState } from 'react'
 import { useAuth } from '../contexts/AuthContext'
+import { customerDisplayName, namePart } from '../lib/customer-name'
 import { Link, useNavigate } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
 import { User as UserIcon, Truck, Copy, Check, ExternalLink, Pencil, X, Clock3, LayoutDashboard, LogOut } from 'lucide-react'
@@ -166,7 +167,7 @@ export default function Hesabim() {
                 {!isEditing && (
                   <div>
                     <h2 className="text-xl font-bold text-gray-900">
-                      {musteriData?.ad_soyad || `${musteriData?.ad} ${musteriData?.soyad}`}
+                      {musteriData?.ad_soyad || customerDisplayName(musteriData) || 'Ad soyad girilmemiş'}
                     </h2>
                     <p className="break-all text-gray-600">{user?.email}</p>
                   </div>
@@ -177,8 +178,8 @@ export default function Hesabim() {
                   type="button"
                   onClick={() => {
                     setFormData({
-                      ad: musteriData?.ad || '',
-                      soyad: musteriData?.soyad || '',
+                      ad: namePart(musteriData?.ad),
+                      soyad: namePart(musteriData?.soyad),
                       telefon: musteriData?.telefon || '',
                       adres: musteriData?.adres || ''
                     })
