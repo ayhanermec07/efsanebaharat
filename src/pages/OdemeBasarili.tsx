@@ -7,6 +7,7 @@ import type { BankDetails } from '../lib/payment-methods'
 import { formatPrice } from '../lib/currency'
 import { supabase } from '../lib/supabase'
 import OrderDocument from '../components/OrderDocument'
+import { escapePaymentFrame } from '../lib/frame-escape'
 
 type PaymentState = 'loading' | 'missing' | 'unauthenticated' | 'not_found' | 'transfer' | 'pending' | 'failed' | 'paid' | 'error'
 
@@ -16,6 +17,9 @@ export default function OdemeBasarili() {
   const orderId = searchParams.get('order_id')
   const [order, setOrder] = useState<{ bank_details: BankDetails; siparis_no: string; toplam_tutar: number } | null>(null)
   const [state, setState] = useState<PaymentState>('loading')
+
+  // PayTR sonucu iFrame içinde açar; sonuç sayfası tam pencerede gösterilir.
+  useEffect(() => { escapePaymentFrame(window) }, [])
 
   const loadOrder = useCallback(async () => {
     if (!orderId) { setState('missing'); return }
