@@ -169,6 +169,22 @@ export default function XMLYonetim() {
     const exportUrl = xmlSettings?.xml_token
         ? `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/bayi-xml-feed?token=${encodeURIComponent(xmlSettings.xml_token)}`
         : null
+    // Bayilerin gördüğü gerçek XML'i çekip ürün sayısını seçili ürünlerle karşılaştırır.
+    const [feedCheck, setFeedCheck] = useState<{ state: 'idle' | 'loading' | 'ok' | 'error'; count?: number; message?: string }>({ state: 'idle' })
+    async function checkFeed() {
+        if (!exportUrl) return
+        setFeedCheck({ state: 'loading' })
+        try {
+            const response = await fetch(exportUrl, { cache: 'no-store' })
+            const text = await response.text()
+            if (!response.ok) throw new Error(text.slice(0, 80) || `HTTP ${response.status}`)
+            const xml = new DOMParser().parseFromString(text, 'application/xml')
+            if (xml.getElementsByTagName('parsererror').length) throw new Error('XML okunamadı')
+            setFeedCheck({ state: 'ok', count: xml.getElementsByTagName('Product').length })
+        } catch (error) {
+            setFeedCheck({ state: 'error', message: error instanceof Error ? error.message : 'XML alınamadı' })
+        }
+    }
 
     const loadData = useCallback(async () => {
         setLoading(true)
@@ -1189,7 +1205,23 @@ export default function XMLYonetim() {
                     >
                         <Eye className="w-4 h-4" /> Aç
                     </button>
+                    <button
+                        onClick={() => void checkFeed()}
+                        disabled={!exportUrl || feedCheck.state === 'loading'}
+                        className="px-4 py-3 border border-gray-300 text-gray-800 rounded-lg hover:bg-gray-50 transition flex items-center gap-2 disabled:opacity-50"
+                    >
+                        <CheckCircle className="w-4 h-4" /> {feedCheck.state === 'loading' ? 'Kontrol ediliyor…' : "XML'i kontrol et"}
+                    </button>
                 </div>
+                {feedCheck.state === 'ok' && (
+                    <p role="status" className={`mt-3 text-sm ${feedCheck.count === selectedProducts.length ? 'text-green-700' : 'text-amber-700'}`}>
+                        Bayilerin çektiği XML'de şu an {feedCheck.count} ürün var (seçili: {selectedProducts.length}).
+                        {feedCheck.count !== selectedProducts.length && " Eksik olanlar: pasif, fiyatı olmayan ya da yalnız perakende müşteriye açık seçenekler XML'e girmez."}
+                    </p>
+                )}
+                {feedCheck.state === 'error' && (
+                    <p role="alert" className="mt-3 text-sm text-red-700">XML alınamadı: {feedCheck.message}</p>
+                )}
             </div>
 
             {/* Seçili Ürünler Listesi */}
