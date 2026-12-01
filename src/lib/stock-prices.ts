@@ -15,7 +15,7 @@ export const PRODUCT_PUBLIC_COLUMNS =
 export const ADMIN_STOCK_COLUMNS =
   'id, urun_id, birim_turu, birim_adedi, birim_adedi_turu, stok_miktari, stok_birimi, stok_grubu, min_siparis_miktari, aktif, aktif_durum, xml_export, created_at, updated_at, xml_imported, kaynak_stok_id'
 
-export type AdminStockPrice = { fiyat: number; perakende_fiyat: number | null; otomatik_perakende: number | null }
+export type AdminStockPrice = { fiyat: number; perakende_fiyat: number | null; otomatik_perakende: number | null; uygulanan_marj: number | null; marj_kaynagi: string | null }
 
 export async function loadAdminStockPrices(client: SupabaseClient, productIds: string[] | null) {
   const prices = new Map<string, AdminStockPrice>()
@@ -23,11 +23,13 @@ export async function loadAdminStockPrices(client: SupabaseClient, productIds: s
   for (const batch of batches) {
     const { data, error } = await client.rpc('admin_stock_prices', { p_urun_ids: batch })
     if (error) throw error
-    for (const row of (data || []) as Array<{ id: string; fiyat: number | string; perakende_fiyat: number | string | null; otomatik_perakende: number | string | null }>) {
+    for (const row of (data || []) as Array<{ id: string; fiyat: number | string; perakende_fiyat: number | string | null; otomatik_perakende: number | string | null; uygulanan_marj?: number | string | null; marj_kaynagi?: string | null }>) {
       prices.set(row.id, {
         fiyat: Number(row.fiyat),
         perakende_fiyat: row.perakende_fiyat === null ? null : Number(row.perakende_fiyat),
         otomatik_perakende: row.otomatik_perakende === null ? null : Number(row.otomatik_perakende),
+        uygulanan_marj: row.uygulanan_marj === null || row.uygulanan_marj === undefined ? null : Number(row.uygulanan_marj),
+        marj_kaynagi: row.marj_kaynagi ?? null,
       })
     }
   }
@@ -35,7 +37,7 @@ export async function loadAdminStockPrices(client: SupabaseClient, productIds: s
 }
 
 export function attachAdminPrices<T extends { id: string }>(stocks: T[], prices: Map<string, AdminStockPrice>) {
-  return stocks.map((stock) => ({ ...stock, fiyat: 0, perakende_fiyat: null, otomatik_perakende: null, ...prices.get(stock.id) }))
+  return stocks.map((stock) => ({ ...stock, fiyat: 0, perakende_fiyat: null, otomatik_perakende: null, uygulanan_marj: null, marj_kaynagi: null, ...prices.get(stock.id) }))
 }
 
 type StockRow = { id: string; urun_id: string }

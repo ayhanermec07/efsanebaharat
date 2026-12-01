@@ -8,6 +8,8 @@ import { deactivateProduct } from '../../lib/admin-product-deactivation'
 import { MANAGEMENT_PAGE_SIZE, managementPageRange, managementSearchPattern } from '../../lib/admin-management-query'
 import { formatPrice } from '../../lib/currency'
 import { loadAdminStockPrices, PRODUCT_PUBLIC_COLUMNS } from '../../lib/stock-prices'
+import PerakendeMarjPaneli from '../../components/admin/PerakendeMarjPaneli'
+import { formatMarkup, markupSourceLabel } from '../../lib/retail-markup'
 
 // Formdaki stok satırı. `id` yalnızca veritabanında var olan satırlarda bulunur;
 // kayıt komutu bu kimliği koruyarak günceller, yeni satırlar yeni UUID alır.
@@ -29,6 +31,7 @@ type StokSatiri = {
   perakende_fiyat?: number | null
   perakende_ilk?: number | null
   otomatik_perakende?: number | null
+  uygulanan_marj?: number | null
 }
 
 function yeniStokSatiri(): StokSatiri {
@@ -76,6 +79,9 @@ export default function UrunlerYonetim() {
   const [page, setPage] = useState(1)
   const [totalCount, setTotalCount] = useState(0)
   const [loadError, setLoadError] = useState(false)
+  // Perakende marjı: listede seçilen ürünler ve her ürünün uygulanan marjı.
+  const [seciliUrunler, setSeciliUrunler] = useState<Set<string>>(() => new Set())
+  const [urunMarjlari, setUrunMarjlari] = useState<Map<string, { marj: number; kaynak: string }>>(() => new Map())
   const listRequest = useRef(0)
   // Hızlı art arda açılan düzenlemelerde eski ürünün yanıtı forma yazılmasın.
   const duzenlemeIstegi = useRef(0)
@@ -115,6 +121,7 @@ export default function UrunlerYonetim() {
           markalar: markaRes.data.find(m => m.id === urun.marka_id)
         }))
         setUrunler(urunlerWithRelations)
+        void loadMarjlar(urunRes.data.map(urun => urun.id), currentRequest)
       }
 
       if (katRes.data) setKategoriler(katRes.data)
@@ -128,6 +135,26 @@ export default function UrunlerYonetim() {
       if (currentRequest === listRequest.current) setLoading(false)
     }
   }, [page, search])
+
+  async function loadMarjlar(ids: string[], request: number) {
+    if (ids.length === 0) { setUrunMarjlari(new Map()); return }
+    const { data, error } = await supabase.rpc('admin_product_markups', { p_urun_ids: ids })
+    if (request !== listRequest.current) return
+    if (error) { console.error('Marj okuma hatası:', error); return }
+    setUrunMarjlari(new Map(((data || []) as Array<{ urun_id: string; uygulanan_marj: number | string; marj_kaynagi: string }>)
+      .map(row => [row.urun_id, { marj: Number(row.uygulanan_marj), kaynak: row.marj_kaynagi }])))
+  }
+
+  function secimDegistir(id: string, secili: boolean) {
+    setSeciliUrunler(prev => {
+      const next = new Set(prev)
+      if (secili) next.add(id)
+      else next.delete(id)
+      return next
+    })
+  }
+
+  const sayfadakilerSecili = urunler.length > 0 && urunler.every(urun => seciliUrunler.has(urun.id))
 
   useEffect(() => {
     void loadData()
@@ -247,6 +274,7 @@ export default function UrunlerYonetim() {
           perakende_fiyat: fiyatBilgisi?.perakende_fiyat ?? null,
           perakende_ilk: fiyatBilgisi?.perakende_fiyat ?? null,
           otomatik_perakende: fiyatBilgisi?.otomatik_perakende ?? null,
+          uygulanan_marj: fiyatBilgisi?.uygulanan_marj ?? null,
           stok_miktari: Number(s.stok_miktari) || 0,
           stok_birimi: stokBirimi,
           min_siparis_miktari: Number(s.min_siparis_miktari) || 1,
@@ -314,6 +342,14 @@ export default function UrunlerYonetim() {
         {search && <button type="button" onClick={() => { setSearchInput(''); setSearch(''); setPage(1) }} className="min-h-10 px-3 text-orange-700">Temizle</button>}
       </form>
 
+      <PerakendeMarjPaneli
+        markalar={markalar.map(m => ({ id: m.id, ad: m.marka_adi }))}
+        kategoriler={kategoriler.map(k => ({ id: k.id, ad: k.kategori_adi }))}
+        seciliUrunler={[...seciliUrunler]}
+        onSecimiTemizle={() => setSeciliUrunler(new Set())}
+        onDegisti={() => void loadData()}
+      />
+
       {loading ? (
         <div className="text-center py-12">
           <div className="inline-block w-8 h-8 border-4 border-orange-600 border-t-transparent rounded-full animate-spin" />
@@ -324,22 +360,48 @@ export default function UrunlerYonetim() {
         <div className="rounded-lg bg-white p-8 text-center text-gray-600">{search ? 'Aramayla eşleşen ürün bulunmuyor' : 'Henüz ürün bulunmuyor'}</div>
       ) : (
         <div className="bg-white rounded-lg shadow-sm overflow-x-auto" role="region" tabIndex={0} aria-label="Ürün listesi, yatay kaydırılabilir">
-          <table className="w-full min-w-[600px]">
+          <table className="w-full min-w-[720px]">
             <thead className="bg-gray-50 border-b">
               <tr>
+                <th className="w-12 px-3 py-3 text-left">
+                  <input
+                    type="checkbox"
+                    checked={sayfadakilerSecili}
+                    onChange={e => urunler.forEach(urun => secimDegistir(urun.id, e.target.checked))}
+                    className="h-5 w-5 rounded"
+                    aria-label="Bu sayfadaki bütün ürünleri seç"
+                  />
+                </th>
                 <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Ürün Adı</th>
                 <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Kategori</th>
                 <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Marka</th>
+                <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Marj</th>
                 <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Durum</th>
                 <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">İşlemler</th>
               </tr>
             </thead>
             <tbody className="divide-y">
               {urunler.map((urun) => (
-                <tr key={urun.id}>
+                <tr key={urun.id} className={seciliUrunler.has(urun.id) ? 'bg-orange-50' : undefined}>
+                  <td className="px-3 py-4">
+                    <input
+                      type="checkbox"
+                      checked={seciliUrunler.has(urun.id)}
+                      onChange={e => secimDegistir(urun.id, e.target.checked)}
+                      className="h-5 w-5 rounded"
+                      aria-label={`${urun.urun_adi} ürününü seç`}
+                    />
+                  </td>
                   <td className="px-6 py-4 text-sm font-medium text-gray-900">{urun.urun_adi}</td>
                   <td className="px-6 py-4 text-sm text-gray-600">{urun.kategoriler?.kategori_adi}</td>
                   <td className="px-6 py-4 text-sm text-gray-600">{urun.markalar?.marka_adi}</td>
+                  <td className="px-6 py-4 text-sm whitespace-nowrap">
+                    {urunMarjlari.has(urun.id) ? (
+                      <span className={urunMarjlari.get(urun.id)?.kaynak === 'genel' ? 'text-gray-600' : 'font-medium text-orange-800'}>
+                        × {formatMarkup(urunMarjlari.get(urun.id)?.marj)} <span className="text-xs text-gray-500">({markupSourceLabel(urunMarjlari.get(urun.id)?.kaynak)})</span>
+                      </span>
+                    ) : '—'}
+                  </td>
                   <td className="px-6 py-4 text-sm">
                     <span className={`px-2 py-1 rounded-full text-xs ${urun.aktif_durum ? 'bg-green-100 text-green-800' : 'bg-red-100 text-red-800'}`}>
                       {urun.aktif_durum ? 'Aktif' : 'Pasif'}
@@ -573,7 +635,7 @@ export default function UrunlerYonetim() {
                             <span className="min-w-0 break-words text-xs text-gray-500">
                               {stok.perakende_fiyat
                                 ? `Elle fiyat kullanılıyor. Otomatik fiyat: ${stok.otomatik_perakende ? formatPrice(stok.otomatik_perakende) : '—'}`
-                                : `Boş = otomatik (toptan × 1,7, 5 TL'ye yuvarlı): ${stok.otomatik_perakende ? formatPrice(stok.otomatik_perakende) : '—'}`}
+                                : `Boş = otomatik (toptan × ${stok.uygulanan_marj ? formatMarkup(stok.uygulanan_marj) : 'marj'}): ${stok.otomatik_perakende ? formatPrice(stok.otomatik_perakende) : '—'}`}
                             </span>
                           </div>
                         ))}
