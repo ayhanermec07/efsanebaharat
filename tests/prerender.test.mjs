@@ -62,7 +62,7 @@ test('kategori sayfası alt kategori ürünlerini, sayfa yolunu ve ürün listes
 
 test('ana sayfa, yasal sayfa, 404 ve uygulama kabuğu doğru üretilir', () => {
   const home = page('index.html')
-  assert.deepEqual(ld(home).map(x => x['@type']), ['Store', 'WebSite'])
+  assert.deepEqual(ld(home).map(x => x['@type']), ['WholesaleStore', 'WebSite'])
   assert.match(home, /Antalya/)
   assert.match(home, /href="\/kategori\/bitki-caylari"/)
   assert.match(page('kvkk/index.html'), /<p>Birinci paragraf\.<\/p><p>İkinci paragraf\.<\/p>/)

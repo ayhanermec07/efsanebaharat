@@ -5,8 +5,8 @@ export const SITE_NAME = 'Efsane Baharat'
 
 export const publicPages: Record<string, { title: string; description: string }> = {
   '/': {
-    title: 'Efsane Baharat | Baharat, Bitki Çayı ve Aktar Ürünleri Online',
-    description: 'Baharat, kuru otlar, bitki çayları, doğal yağlar ve aktar ürünlerini Efsane Baharat\'tan online satın alın. Antalya\'dan Türkiye\'nin her yerine kargo, bayilere toptan fiyat.'
+    title: 'Efsane Baharat | Antalya Baharat Toptancısı, Online Perakende Satış',
+    description: 'Antalya merkezli baharat ve doğal ürün toptancısı. Baharat, bitki çayı, kuru ot, doğal yağ ve sirkeyi online satın alın; Türkiye geneline kargo, bayilere toptan fiyat.'
   },
   '/urunler': {
     title: 'Tüm Ürünler: Baharat, Bitki Çayı ve Aktar Ürünleri | Efsane Baharat',

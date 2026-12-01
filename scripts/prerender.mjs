@@ -178,7 +178,7 @@ export function buildSite({ template, products, categories, brands, legalTexts =
   const redirects = []
 
   const store = {
-    '@context': 'https://schema.org', '@type': 'Store', '@id': `${SITE}/#store`,
+    '@context': 'https://schema.org', '@type': 'WholesaleStore', '@id': `${SITE}/#store`,
     name: 'Efsane Baharat', url: `${SITE}/`, logo: `${SITE}/icon-512.png`, image: `${SITE}/icon-512.png`,
     description: seo.publicPages['/'].description,
     telephone: '+905320542520',
@@ -198,8 +198,8 @@ export function buildSite({ template, products, categories, brands, legalTexts =
   const home = seo.publicPages['/']
   files.set('index.html', renderPage(template, {
     title: home.title, description: home.description, canonical: `${SITE}/`, ld: [store, website],
-    body: `<h1>Efsane Baharat — baharat, bitki çayı ve aktar ürünleri</h1>
-<p>Efsane Baharat, Antalya Muratpaşa'da aktar ürünleri üreten ve satan bir işletmedir. Baharatlar, kuru otlar, bitki çayları, tohumlar, doğal yağlar ve kişisel bakım ürünlerini online satın alabilirsiniz. Siparişler Türkiye'nin her yerine kargoyla gönderilir; kredi kartı, banka kartı ve havale/EFT ile ödeme yapılabilir.</p>
+    body: `<h1>Efsane Baharat — Antalya baharat ve doğal ürün toptancısı</h1>
+<p>Efsane Baharat, Antalya Muratpaşa merkezli bir baharat ve doğal ürün toptancısıdır. Aktarlara, marketlere ve restoranlara toptan satış yapar; aynı ürünleri online mağazamızdan perakende olarak da satın alabilirsiniz. Baharatlar, kuru otlar, bitki çayları, tohumlar, doğal yağlar, sirkeler ve kişisel bakım ürünleri ürün yelpazemizdedir. Siparişler Türkiye'nin her yerine kargoyla gönderilir; kredi kartı, banka kartı ve havale/EFT ile ödeme yapılabilir.</p>
 <p>Perakende müşterilerin yanında bayi ve toptan alıcılara da hizmet veriyoruz: onaylı bayiler toptan fiyatları görür ve bayi XML ürün akışını kullanabilir. Bilgi için <a href="/bize-ulasin">iletişim sayfamızdan</a> yazabilirsiniz.</p>
 <h2>Kategoriler</h2>${categoryLinks(roots)}
 <h2>Ürünler</h2>${productListHtml(products.slice(0, 60), paths)}<p><a href="/urunler">Tüm ürünleri gör</a></p>
@@ -315,7 +315,7 @@ function buildLlmsTxt({ products, categories, roots, paths, businessInfo }) {
   const lines = [
     '# Efsane Baharat',
     '',
-    '> Antalya Muratpaşa merkezli aktar işletmesi. Baharat, kuru ot, bitki çayı, tohum, doğal yağ ve kişisel bakım ürünlerini online perakende olarak ve bayilere toptan satar. Türkiye geneline kargo; kredi/banka kartı ve havale/EFT ile ödeme.',
+    '> Antalya Muratpaşa merkezli baharat ve doğal ürün toptancısı. Baharat, kuru ot, bitki çayı, tohum, doğal yağ ve kişisel bakım ürünlerini online perakende olarak ve bayilere toptan satar. Türkiye geneline kargo; kredi/banka kartı ve havale/EFT ile ödeme.',
     '',
     `- Web sitesi: ${SITE}/`,
     `- Adres: ${businessInfo.address}`,
