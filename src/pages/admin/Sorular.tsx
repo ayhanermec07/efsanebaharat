@@ -11,6 +11,7 @@ import {
   Square
 } from 'lucide-react'
 import toast from 'react-hot-toast'
+import ZiyaretciMesajlari from '../../components/admin/ZiyaretciMesajlari'
 
 interface Soru {
   id: string
@@ -304,6 +305,8 @@ export default function AdminSorular() {
       <div className="flex items-center justify-between mb-6">
         <h1 className="text-2xl sm:text-3xl font-bold text-gray-900">Soru Yönetimi</h1>
       </div>
+
+      <ZiyaretciMesajlari />
 
       {/* Stats */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-6">

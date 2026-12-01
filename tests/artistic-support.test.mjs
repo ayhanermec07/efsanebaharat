@@ -70,10 +70,14 @@ test('contact confirmation hides the form and offers an explicit new message act
   assert.ok(updates.some(([index, value]) => index === 1 && value === false))
 })
 
-test('anonymous contact shows a login link and cannot submit a form', () => {
+test('anonymous contact shows the guest form instead of the member form', () => {
+  function GuestContactForm() { return null }
   const { tree } = render('../src/pages/BizeUlasin.tsx', {}, {
     '../contexts/AuthContext': { useAuth: () => ({ user: null, loading: false }) },
+    '../components/GuestContactForm': { default: GuestContactForm },
   })
-  assert.equal(find(tree, node => node.type === 'form'), null)
-  assert.ok(find(tree, node => node.props?.to === '/giris'))
+  assert.equal(find(tree, node => node.type === 'form'), null, 'üye formu (sorular) ziyaretçiye gösterilmez')
+  const guest = find(tree, node => node.type === GuestContactForm)
+  assert.ok(guest, 'girişsiz iletişim formu görünür')
+  assert.equal(typeof guest.props.onSent, 'function')
 })

@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { MessageCircle, X } from 'lucide-react'
 import { publicSupabase } from '../lib/supabase'
+import { whatsappHref } from '../lib/contact-form'
 
 export default function CanliDestekWidget() {
   const [isOpen, setIsOpen] = useState(false)
@@ -31,12 +32,12 @@ export default function CanliDestekWidget() {
               <X className="h-5 w-5" aria-hidden="true" />
             </button>
           </div>
-          <p className="mb-3 text-sm text-gray-600">Sorunuz için iletişim sayfamızı kullanabilirsiniz.</p>
+          <p className="mb-3 text-sm text-gray-600">{whatsapp ? "Bize WhatsApp'tan yazabilir veya iletişim formunu doldurabilirsiniz; üye olmanız gerekmez." : 'İletişim formunu doldurabilirsiniz; üye olmanız gerekmez.'}</p>
           <Link to="/bize-ulasin" onClick={() => setIsOpen(false)} className="shop-btn-primary w-full">
-            İletişim sayfası
+            İletişim formu
           </Link>
           {whatsapp && (
-            <a href={`https://wa.me/${whatsapp}`} target="_blank" rel="noopener noreferrer" className="mt-2 flex min-h-11 items-center justify-center rounded-lg border border-green-700 px-4 text-sm font-semibold text-green-800">
+            <a href={whatsappHref(whatsapp)} target="_blank" rel="noopener noreferrer" className="mt-2 flex min-h-11 items-center justify-center rounded-lg border border-green-700 px-4 text-sm font-semibold text-green-800">
               WhatsApp ile yazın
             </a>
           )}

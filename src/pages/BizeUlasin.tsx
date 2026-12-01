@@ -1,8 +1,8 @@
 import { ArtDecoration } from '../components/ArtDecoration'
 import { useState } from 'react'
-import { Link } from 'react-router-dom'
 import { useAuth } from '../contexts/AuthContext'
 import SellerInformation from '../components/SellerInformation'
+import GuestContactForm from '../components/GuestContactForm'
 import { supabase } from '../lib/supabase'
 import { Send } from 'lucide-react'
 import toast from 'react-hot-toast'
@@ -116,16 +116,13 @@ export default function BizeUlasin() {
           {success && (
             <div role="status" className="support-contact-confirmation mb-6">
               <h1 className="support-contact-heading text-2xl">Mesajınız bize ulaştı</h1>
-              <p className="mt-3 text-sm leading-6">Bizimle paylaştığınız için teşekkür ederiz. Yanıt durumunu hesabınızdan takip edebilirsiniz.</p>
+              <p className="mt-3 text-sm leading-6">Bizimle paylaştığınız için teşekkür ederiz. {user ? 'Yanıt durumunu hesabınızdan takip edebilirsiniz.' : 'Yanıtımızı yazdığınız e-posta adresine göndereceğiz.'}</p>
               <button type="button" onClick={() => setSuccess(false)} className="shop-btn-secondary mt-5">Yeni mesaj yaz</button>
             </div>
           )}
 
           {!user ? (
-            <div className="rounded-lg border border-gray-200 bg-white p-6 text-center shadow-sm md:p-8">
-              <p className="text-gray-700">Mesaj göndermek için hesabınıza giriş yapın. Sorunuzun yanıtını hesabınızdan takip edebilirsiniz.</p>
-              <Link to="/giris" state={{ from: '/bize-ulasin' }} className="mt-5 inline-flex min-h-11 items-center justify-center rounded-lg bg-brand px-6 py-3 font-semibold text-white hover:bg-emerald-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-orange-700">Giriş yap</Link>
-            </div>
+            !success && <GuestContactForm onSent={() => setSuccess(true)} />
           ) : !success && <div className="support-letter-form">
             <form onSubmit={handleSubmit} className="space-y-6">
               {/* Konu Seçimi */}
