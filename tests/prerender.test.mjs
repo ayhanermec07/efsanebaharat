@@ -114,4 +114,5 @@ test('Docker derlemesi ön-üretimi ve yönlendirme dosyasını içerir; nginx b
   assert.match(nginx, /include \/etc\/nginx\/snippets\/redirects\.conf;/)
   assert.match(nginx, /location \/urun\/ \{[\s\S]*?try_files \$uri\/index\.html =404;/)
   assert.doesNotMatch(nginx, /try_files \$uri \$uri\/ \/index\.html;/, 'eski her yola 200 kuralı kalmamalı')
+  assert.match(nginx, /location = \/kategori\/pekmez-macun-ve-bal \{ return 301 \/kategori\/pekmez-macun-ve-suruplar/, 'adı değişen kategori yönlenir')
 })

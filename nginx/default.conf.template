@@ -53,6 +53,12 @@ server {
     # Eski /urun/<uuid> adresleri okunabilir adrese kalıcı yönlenir.
     include /etc/nginx/snippets/redirects.conf;
 
+    # Adı değiştirilen kategoriler (2026-12-01): eski adresler yenisine kalıcı yönlenir.
+    location = /kategori/pekmez-macun-ve-bal { return 301 /kategori/pekmez-macun-ve-suruplar$is_args$args; }
+    location = /kategori/bal-ve-ari-urunleri { return 301 /kategori/ari-urunleri$is_args$args; }
+    location = /kategori/kurutulmus-meyve-ve-sebze { return 301 /kategori/kurutulmus-meyveler$is_args$args; }
+    location = /kategori/sebze-kurulari { return 301 /kategori/kurutulmus-meyveler$is_args$args; }
+
     location /urun/ {
         expires -1;
         try_files $uri/index.html =404;
