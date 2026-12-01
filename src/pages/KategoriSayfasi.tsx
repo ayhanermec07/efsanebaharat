@@ -67,5 +67,18 @@ export default function KategoriSayfasi() {
   if (failed) return <Urunler />
   if (!categories) return <div className="py-12 text-center text-brand-muted">Yükleniyor...</div>
   if (!categoryId) return <Bulunamadi />
-  return <Urunler key={categoryId} routeCategoryId={categoryId} />
+  const about = category?.aciklama?.trim()
+  return (
+    <>
+      <Urunler key={categoryId} routeCategoryId={categoryId} />
+      {about && (
+        <section aria-labelledby="category-about" className="mt-10 min-w-0 rounded-2xl border border-brand-line bg-brand-paper p-4 sm:p-6">
+          <h2 id="category-about" className="text-base font-semibold text-brand-ink sm:text-lg">
+            {category.kategori_adi} hakkında
+          </h2>
+          <p className="mt-2 max-w-3xl whitespace-pre-line break-words text-sm leading-6 text-brand-muted">{about}</p>
+        </section>
+      )}
+    </>
+  )
 }
