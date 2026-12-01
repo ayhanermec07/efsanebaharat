@@ -296,7 +296,7 @@ export default function Sepet() {
             </div>
             <h1 className="mt-3 text-3xl font-bold sm:text-4xl">Sepetim</h1>
             <p className="mt-2 text-sm leading-6 text-brand-muted sm:text-base">
-              Seçili sortileri kontrol edin, kampanyayı uygulayın ve ödemeye geçin.
+              Ürünlerinizi kontrol edin, kampanya kodunu uygulayın ve ödemeye geçin.
             </p>
           </div>
           {sepetItems.length > 0 && (
