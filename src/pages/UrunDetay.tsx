@@ -1,6 +1,6 @@
 import { SiteImage } from '../components/SiteImage'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { useNavigate, useParams } from 'react-router-dom'
+import { useLocation, useNavigate, useParams } from 'react-router-dom'
 import { AlertCircle, Check, Minus, Plus, RotateCcw, ShoppingBag, Sprout } from 'lucide-react'
 import UrunSoruModul from '../components/UrunSoruModul'
 import { useAuth } from '../contexts/AuthContext'
@@ -18,10 +18,13 @@ import type { CatalogCategory } from '../lib/catalog'
 import { applyProductSeo, clearProductSeo } from '../lib/productSeo'
 import { canSeePrices, PUBLIC_PRICES_ENABLED } from '../lib/price-visibility'
 import PriceLocked from '../components/PriceLocked'
+import { categoryPathMap, productIdFromParam, productPath } from '../lib/seo-paths.mjs'
 import { attachViewerPrices, loadViewerPrices, PRODUCT_PUBLIC_COLUMNS, STOREFRONT_STOCK_COLUMNS } from '../lib/stock-prices'
 
 export default function UrunDetay() {
-  const { id } = useParams()
+  const { id: idParam } = useParams()
+  const id = productIdFromParam(idParam)
+  const location = useLocation()
   const navigate = useNavigate()
   const { sepeteEkle } = useSepet()
   const { user, isAdmin, musteriData, grupIskontoOrani, ozelIskontoOrani } = useAuth()
@@ -65,6 +68,11 @@ export default function UrunDetay() {
     setUrun(null)
     setSecilenStok(null)
     setSecilenGorsel(0)
+    if (!id) {
+      setLoadState('not-found')
+      setLoading(false)
+      return
+    }
     const { data, error } = await supabase
       .from('urunler')
       .select(PRODUCT_PUBLIC_COLUMNS)
@@ -140,12 +148,22 @@ export default function UrunDetay() {
       // Google herkese açık bir ziyaretçidir: fiyat yalnız herkese açık fiyat modunda verilir.
       price: PUBLIC_PRICES_ENABLED && fiyatlar.length ? Math.min(...fiyatlar) : null,
       sku: urun.urun_kodu,
-      gtin: urun.barkod,
+      gtin: urun.barcode,
       inStock: (urun.urun_stoklari || []).length > 0,
-      url: new URL(`/urun/${urun.id}`, window.location.origin).href
+      url: new URL(productPath(urun), window.location.origin).href,
+      categoryUrl: urun.kategoriler?.id && categoryPathMap(categories).get(urun.kategoriler.id)
+        ? new URL(categoryPathMap(categories).get(urun.kategoriler.id) as string, window.location.origin).href
+        : null
     })
     return clearProductSeo
-  }, [urun])
+  }, [urun, categories])
+
+  // Eski /urun/<uuid> ve adı değişmiş adresler okunabilir kalıcı adrese taşınır.
+  useEffect(() => {
+    if (!urun) return
+    const canonical = productPath(urun)
+    if (location.pathname !== canonical) navigate(canonical + location.search, { replace: true })
+  }, [urun, location.pathname, location.search, navigate])
 
   function selectStok(stok: any) {
     setSecilenStok(stok)

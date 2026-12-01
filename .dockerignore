@@ -2,10 +2,11 @@
 .github
 node_modules
 dist
+dist-nginx
 .env*
 *.log
 tests
 scripts/*
 !scripts/production-config.mjs
 !scripts/production-config.d.mts
-!scripts/generate-sitemap.mjs
+!scripts/prerender.mjs

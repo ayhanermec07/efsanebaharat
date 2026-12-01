@@ -12,6 +12,7 @@ import { selectCurrentVariant } from '../lib/product-variants'
 import { canSeePrices } from '../lib/price-visibility'
 import PriceLocked from './PriceLocked'
 import './urun-kart.css'
+import { productPath } from '../lib/seo-paths.mjs'
 
 interface UrunKartProps {
   urun: any
@@ -145,7 +146,7 @@ export default function UrunKart({ urun, kampanya, imageSizes }: UrunKartProps) 
 
   return (
     <article className="product-card group flex h-full min-w-0 flex-col overflow-hidden">
-      <Link to={`/urun/${urun.id}`} className="product-card-photo relative block">
+      <Link to={productPath(urun)} className="product-card-photo relative block">
         <div className="aspect-square w-full overflow-hidden">
           {ilkGorsel && !imgError ? (
             <SiteImage
@@ -174,7 +175,7 @@ export default function UrunKart({ urun, kampanya, imageSizes }: UrunKartProps) 
 
       <div className="product-card-content flex flex-1 flex-col">
         <div className="min-w-0 flex-1">
-          <Link to={`/urun/${urun.id}`} className="block min-w-0">
+          <Link to={productPath(urun)} className="block min-w-0">
             <h3 className="product-card-title line-clamp-2">
               {urun.urun_adi}
             </h3>
@@ -234,7 +235,7 @@ export default function UrunKart({ urun, kampanya, imageSizes }: UrunKartProps) 
         ) : (
           <button
             type="button"
-            onClick={() => navigate(`/urun/${urun.id}`)}
+            onClick={() => navigate(productPath(urun))}
             className="shop-btn-secondary w-full gap-1.5 px-2 text-xs sm:text-sm"
           >
             <ArrowUpRight className="h-4 w-4 shrink-0" aria-hidden="true" />

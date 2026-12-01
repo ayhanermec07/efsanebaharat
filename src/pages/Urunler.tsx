@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { useSearchParams } from 'react-router-dom'
+import { useNavigate, useSearchParams } from 'react-router-dom'
 import { AlertCircle, ArrowUpDown, Loader2, PackageSearch, RotateCcw, Tag, X } from 'lucide-react'
 import UrunKart from '../components/UrunKart'
 import { ArtDecoration } from '../components/ArtDecoration'
@@ -8,6 +8,7 @@ import CategoryBanner from '../components/CategoryBanner'
 import { useAuth } from '../contexts/AuthContext'
 import { buildCategoryTree, getCategoryBranchIds, getCategoryPath, loadCategories } from '../lib/category-hierarchy'
 import { publicSupabase } from '../lib/supabase'
+import { categoryPathMap } from '../lib/seo-paths.mjs'
 import {
   CATALOG_SORTS,
   isCatalogSort,
@@ -26,12 +27,14 @@ function isAbortError(error: unknown) {
   return error instanceof DOMException && error.name === 'AbortError'
 }
 
-export default function Urunler() {
+// routeCategoryId: /kategori/<slug> sayfasından gelen kategori; filtre değişince okunabilir adrese gidilir.
+export default function Urunler({ routeCategoryId }: { routeCategoryId?: string } = {}) {
   const { user, musteriData } = useAuth()
   const [searchParams, setSearchParams] = useSearchParams()
+  const navigate = useNavigate()
 
   const q = searchParams.get('q') || ''
-  const kategori = searchParams.get('kategori') || ''
+  const kategori = searchParams.get('kategori') || routeCategoryId || ''
   const marka = searchParams.get('marka') || ''
   const kampanya = searchParams.get('kampanya') || ''
   const siralaParam = searchParams.get('sirala')
@@ -67,6 +70,27 @@ export default function Urunler() {
   }, [kategoriler, mainCategoryId])
 
   const updateParams = useCallback((values: Partial<Record<FilterKey, string>>, replace = false) => {
+    if ('kategori' in values) {
+      // Kategori seçimi okunabilir kategori adresine gider (/kategori/<slug>); diğer filtreler korunur.
+      const next = new URLSearchParams(searchParams)
+      for (const [key, value] of Object.entries(values)) {
+        const trimmed = (value || '').trim()
+        if (key !== 'kategori' && trimmed && !(key === 'sirala' && trimmed === 'onerilen')) next.set(key, trimmed)
+        else next.delete(key)
+      }
+      const id = (values.kategori || '').trim()
+      const path = id ? categoryPathMap(kategoriler).get(id) : '/urunler'
+      if (path) {
+        const search = next.toString()
+        navigate({ pathname: path, search: search ? `?${search}` : '' }, { replace })
+        return
+      }
+      if (!routeCategoryId) {
+        if (id) next.set('kategori', id)
+        setSearchParams(next, { replace })
+        return
+      }
+    }
     setSearchParams((current) => {
       const next = new URLSearchParams(current)
       for (const [key, value] of Object.entries(values)) {
@@ -76,7 +100,7 @@ export default function Urunler() {
       }
       return next
     }, { replace })
-  }, [setSearchParams])
+  }, [setSearchParams, searchParams, kategoriler, navigate, routeCategoryId])
 
   useEffect(() => {
     if (!filtersOpen) return

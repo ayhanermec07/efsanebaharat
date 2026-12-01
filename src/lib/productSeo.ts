@@ -1,5 +1,6 @@
 // Ürün detay sayfası için başlık, açıklama, paylaşım görseli ve Google ürün
 // bilgisi (schema.org Product JSON-LD). Sayfadan çıkınca temizlenir.
+import { displayName } from './seo-paths.mjs'
 
 export type ProductSeoInput = {
   name: string
@@ -12,9 +13,11 @@ export type ProductSeoInput = {
   gtin?: string | null
   inStock: boolean
   url: string
+  categoryUrl?: string | null
 }
 
 const JSON_LD_ID = 'product-jsonld'
+const BREADCRUMB_ID = 'product-breadcrumb-jsonld'
 
 function setMeta(key: 'name' | 'property', value: string, content: string) {
   let element = document.head.querySelector<HTMLMetaElement>(`meta[${key}="${value}"]`)
@@ -59,7 +62,30 @@ export function productJsonLd(input: ProductSeoInput) {
   return data
 }
 
-export function applyProductSeo(input: ProductSeoInput) {
+export function productBreadcrumbJsonLd(input: Pick<ProductSeoInput, 'name' | 'url' | 'category' | 'categoryUrl'>, origin: string) {
+  const items: Array<{ name: string; item: string }> = [{ name: 'Ana sayfa', item: new URL('/', origin).href }]
+  if (input.category && input.categoryUrl) items.push({ name: input.category, item: input.categoryUrl })
+  items.push({ name: input.name, item: input.url })
+  return {
+    '@context': 'https://schema.org',
+    '@type': 'BreadcrumbList',
+    itemListElement: items.map((entry, index) => ({ '@type': 'ListItem', position: index + 1, name: entry.name, item: entry.item }))
+  }
+}
+
+function setJsonLd(id: string, data: unknown) {
+  let script = document.getElementById(id) as HTMLScriptElement | null
+  if (!script) {
+    script = document.createElement('script')
+    script.type = 'application/ld+json'
+    script.id = id
+    document.head.appendChild(script)
+  }
+  script.textContent = JSON.stringify(data)
+}
+
+export function applyProductSeo(raw: ProductSeoInput) {
+  const input = { ...raw, name: displayName(raw.name) }
   document.title = `${input.name} | Efsane Baharat`
   const description = productDescription(input)
   setMeta('name', 'description', description)
@@ -68,18 +94,13 @@ export function applyProductSeo(input: ProductSeoInput) {
   setMeta('property', 'og:type', 'product')
   if (input.image) setMeta('property', 'og:image', input.image)
 
-  let script = document.getElementById(JSON_LD_ID) as HTMLScriptElement | null
-  if (!script) {
-    script = document.createElement('script')
-    script.type = 'application/ld+json'
-    script.id = JSON_LD_ID
-    document.head.appendChild(script)
-  }
-  script.textContent = JSON.stringify(productJsonLd(input))
+  setJsonLd(JSON_LD_ID, productJsonLd(input))
+  setJsonLd(BREADCRUMB_ID, productBreadcrumbJsonLd(input, new URL(input.url).origin))
 }
 
 export function clearProductSeo() {
   document.getElementById(JSON_LD_ID)?.remove()
+  document.getElementById(BREADCRUMB_ID)?.remove()
   document.head.querySelector('meta[property="og:image"]')?.remove()
   const ogType = document.head.querySelector<HTMLMetaElement>('meta[property="og:type"]')
   if (ogType) ogType.content = 'website'

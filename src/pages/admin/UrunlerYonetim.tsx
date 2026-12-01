@@ -10,6 +10,7 @@ import { formatPrice } from '../../lib/currency'
 import { loadAdminStockPrices, PRODUCT_PUBLIC_COLUMNS } from '../../lib/stock-prices'
 import PerakendeMarjPaneli from '../../components/admin/PerakendeMarjPaneli'
 import { formatMarkup, markupSourceLabel } from '../../lib/retail-markup'
+import { productPath } from '../../lib/seo-paths.mjs'
 
 // Formdaki stok satırı. `id` yalnızca veritabanında var olan satırlarda bulunur;
 // kayıt komutu bu kimliği koruyarak günceller, yeni satırlar yeni UUID alır.
@@ -425,7 +426,7 @@ export default function UrunlerYonetim() {
                     </button>}
                     <button
                       type="button"
-                      onClick={() => window.open(`/urun/${urun.id}`, '_blank')}
+                      onClick={() => window.open(productPath(urun), '_blank')}
                       className="min-h-10 text-green-600 hover:text-green-700"
                       title="Ürünü önizle"
                     >

@@ -71,3 +71,7 @@ export async function loadCategories(client: SupabaseClient, activeOnly: boolean
     if (!data || data.length < pageSize) return categories
   }
 }
+
+export function flattenCategoryTree(nodes: CategoryNode[]): CatalogCategory[] {
+  return nodes.flatMap(node => [node.category, ...flattenCategoryTree(node.children)])
+}

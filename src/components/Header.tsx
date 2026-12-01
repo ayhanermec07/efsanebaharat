@@ -13,6 +13,7 @@ import CategoryNavigation from './CategoryNavigation'
 import CategoryMegaMenu from './CategoryMegaMenu'
 import { formatPrice } from '../lib/currency'
 import AccessibleModal from './admin/AccessibleModal'
+import { productPath } from '../lib/seo-paths.mjs'
 
 const navLinks = [
   { to: '/en-cok-satan', label: 'En Çok Satanlar' },
@@ -315,7 +316,7 @@ export default function Header() {
                           key={urun.id}
                           type="button"
                           onClick={() => {
-                            navigate(`/urun/${urun.id}`)
+                            navigate(productPath(urun))
                             closeMenus()
                           }}
                           className="flex w-full items-center gap-3 px-4 py-3 text-left transition hover:bg-zinc-50"

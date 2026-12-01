@@ -1,3 +1,4 @@
+# Efsane Baharat — arama motorları ve yapay zekâ asistanları mağaza sayfalarını okuyabilir.
 User-agent: *
 Allow: /
 Disallow: /admin
@@ -11,5 +12,28 @@ Disallow: /xml-
 Disallow: /odeme-
 Disallow: /sorularim
 Disallow: /email-templates/
+Disallow: /spa.html
+
+# Yapay zekâ arama ve yanıt botları (ChatGPT, Claude, Perplexity, Google Gemini, Bing Copilot)
+User-agent: GPTBot
+User-agent: OAI-SearchBot
+User-agent: ChatGPT-User
+User-agent: ClaudeBot
+User-agent: Claude-SearchBot
+User-agent: PerplexityBot
+User-agent: Google-Extended
+User-agent: Applebot-Extended
+Allow: /
+Disallow: /admin
+Disallow: /giris
+Disallow: /kayit
+Disallow: /sifre-
+Disallow: /hesabim
+Disallow: /sepet
+Disallow: /bayi-
+Disallow: /xml-
+Disallow: /odeme-
+Disallow: /sorularim
+Disallow: /spa.html
 
 Sitemap: https://www.efsanebaharat.com/sitemap.xml

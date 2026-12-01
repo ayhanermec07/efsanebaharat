@@ -10,6 +10,7 @@ import { legalDocuments } from './lib/legal-documents'
 const YasalBilgiler = lazy(() => import('./pages/YasalBilgiler'))
 const AnaSayfa = lazy(() => import('./pages/AnaSayfa'))
 const Urunler = lazy(() => import('./pages/Urunler'))
+const KategoriSayfasi = lazy(() => import('./pages/KategoriSayfasi'))
 const UrunDetay = lazy(() => import('./pages/UrunDetay'))
 const Sepet = lazy(() => import('./pages/Sepet'))
 const Giris = lazy(() => import('./pages/Giris'))
@@ -60,6 +61,7 @@ function App() {
               <Route element={<Layout />}>
                 <Route path="/" element={<AnaSayfa />} />
                 <Route path="/urunler" element={<Urunler />} />
+                <Route path="/kategori/:slug" element={<KategoriSayfasi />} />
                 <Route path="/urun/:id" element={<UrunDetay />} />
                 <Route path="/sepet" element={<Sepet />} />
                 <Route path="/giris" element={<Giris />} />

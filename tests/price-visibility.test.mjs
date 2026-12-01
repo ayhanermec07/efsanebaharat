@@ -5,6 +5,8 @@ import path from 'node:path'
 import test from 'node:test'
 import { fileURLToPath } from 'node:url'
 
+import * as seoPaths from '../src/lib/seo-paths.mjs'
+
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const ts = createRequire(import.meta.url)('typescript')
 const load = (file) => {
@@ -12,7 +14,10 @@ const load = (file) => {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 }
   }).outputText
   const module = { exports: {} }
-  new Function('exports', 'module', code)(module.exports, module)
+  new Function('exports', 'module', 'require', code)(module.exports, module, (name) => {
+    if (name.endsWith('seo-paths.mjs')) return seoPaths
+    throw new Error(`unexpected import ${name}`)
+  })
   return module.exports
 }
 const { canSeePrices, PUBLIC_PRICES_ENABLED } = load('src/lib/price-visibility.ts')
