@@ -110,11 +110,9 @@ export default function AdminLayout() {
       { path: '/admin/sorular', icon: MessageSquare, label: 'Sorular' },
       { path: '/admin/canli-destek', icon: Headphones, label: 'Canlı Destek' }
     ] },
-    { label: 'Entegrasyon', items: [
-      { path: '/admin/xml-yonetim', icon: FileCode, label: 'XML Yönetimi' }
-    ] },
     { label: 'Ayarlar', items: [
-      { path: '/admin/ayarlar', icon: Settings, label: 'Site Ayarları' }
+      { path: '/admin/ayarlar', icon: Settings, label: 'Site Ayarları' },
+      { path: '/admin/xml-yonetim', icon: FileCode, label: 'XML Yönetimi' }
     ] }
   ]
 
