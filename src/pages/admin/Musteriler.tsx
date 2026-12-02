@@ -120,6 +120,18 @@ export default function Musteriler() {
       if (error) throw error
 
       toast.success('Müşteri bilgileri güncellendi!')
+      const yeniOnaylandi = secilenMusteri.aktif_durum === false && result.data.aktif_durum
+        && ['bayi', 'xml_musteri'].includes(result.data.musteri_tipi)
+      if (yeniOnaylandi) {
+        const { data, error: mailError } = await supabase.functions.invoke('musteri-onay-email', {
+          body: { musteri_id: secilenMusteri.id }
+        })
+        if (mailError || data?.data?.action !== 'sent') {
+          toast.error('Müşteri onaylandı ancak onay e-postası gönderilemedi.')
+        } else {
+          toast.success('Müşteriye onay e-postası gönderildi.')
+        }
+      }
       setDuzenlemeModalOpen(false)
       await loadData()
     } catch (error: any) {
