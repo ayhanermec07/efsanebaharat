@@ -1,5 +1,6 @@
 import { SiteImage } from '../../components/SiteImage'
 import MediaTransferStatus from '../../components/admin/MediaTransferStatus'
+import XmlOrderOptionsPanel from '../../components/admin/XmlOrderOptionsPanel'
 import { useEffect, useState, useCallback } from 'react'
 import { supabase } from '../../lib/supabase'
 import { FileCode, RefreshCw, Download, Copy, Check, Key, Eye, EyeOff, Package, CheckCircle, XCircle, AlertTriangle, Activity, UploadCloud } from 'lucide-react'
@@ -788,6 +789,8 @@ export default function XMLYonetim() {
                     Yenile
                 </button>
             </div>
+
+            <XmlOrderOptionsPanel />
 
             {/* XML İçe Aktarma */}
             <div className="bg-white rounded-lg shadow-sm p-4 sm:p-6 mb-6">

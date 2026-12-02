@@ -51,7 +51,8 @@ export default function AdminKargo() {
     { value: 'dhl', label: 'DHL' },
     { value: 'mng', label: 'MNG Kargo' },
     { value: 'kargo_turkiye', label: 'Kargo Türkiye' },
-    { value: 'hepsijet', label: 'HepsiJet' }
+    { value: 'hepsijet', label: 'HepsiJet' },
+    { value: 'surat', label: 'Sürat Kargo' }
   ]
 
   const kargoDurumBadge = (durum: string) => {

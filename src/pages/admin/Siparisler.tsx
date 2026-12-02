@@ -25,6 +25,14 @@ export default function Siparisler() {
   const [totalCount, setTotalCount] = useState(0)
   const [loadError, setLoadError] = useState(false)
   const [refresh, setRefresh] = useState(0)
+  const [xmlOptions, setXmlOptions] = useState<{ platforms?: Array<{ id: string; label: string }>; carriers?: Array<{ id: string; label: string }> } | null>(null)
+
+  useEffect(() => {
+    let active = true
+    supabase.from('commerce_configuration').select('xml_order_options').maybeSingle().then(({ data }) => { if (active) setXmlOptions(data?.xml_order_options || null) })
+    return () => { active = false }
+  }, [])
+  const xmlOptionLabel = (group: 'platforms' | 'carriers', id?: string | null) => xmlOptions?.[group]?.find(entry => entry.id === id)?.label || id || '—'
 
   useEffect(() => {
     let active = true
@@ -161,14 +169,14 @@ export default function Siparisler() {
     }
   }
 
-  async function handleFisAc(siparisId: string, existingUrl?: string) {
+  async function handleFisAc(siparisId: string, existingUrl?: string, kind: 'receipt' | 'label' = 'receipt') {
     try {
       if (existingUrl?.startsWith('http')) {
         window.open(existingUrl, '_blank', 'noopener,noreferrer')
         return
       }
       const { data, error } = await supabase.functions.invoke('xml-musteri-siparis', {
-        body: { action: 'receipt', orderId: siparisId }
+        body: { action: 'receipt', orderId: siparisId, kind }
       })
       if (error || data?.error || !data?.data?.receiptUrl) {
         throw new Error(data?.error?.message || error?.message || 'Fiş açılamadı')
@@ -271,6 +279,7 @@ export default function Siparisler() {
                   <td className="px-6 py-4 text-sm font-medium text-gray-900">#{siparis.siparis_no}</td>
                   <td className="px-6 py-4 text-sm text-gray-600">
                     {customerDisplayName(siparis.musteri) || <span className="italic text-gray-400">İsim girilmemiş</span>}
+                    {siparis.xml_platform && <span className="mt-1 block w-fit rounded bg-orange-100 px-1.5 py-0.5 text-xs font-semibold text-orange-800">{xmlOptionLabel('platforms', siparis.xml_platform)} · {xmlOptionLabel('carriers', siparis.xml_kargo_firmasi)}</span>}
                     {siparis.musteri?.email && <span className="block max-w-48 truncate text-xs text-gray-500" title={siparis.musteri.email}>{siparis.musteri.email}</span>}
                   </td>
                   <td className="px-6 py-4 text-sm text-gray-900 font-semibold">
@@ -347,6 +356,20 @@ export default function Siparisler() {
 
                 <OrderReturn orderId={secilenSiparis.id} admin/>
                 <OrderDocumentDelivery orderId={secilenSiparis.id}/>
+                {secilenSiparis.xml_platform && (
+                  <div className="border-b pb-4">
+                    <h3 className="font-semibold text-gray-900 mb-2">XML Pazaryeri Bilgileri</h3>
+                    <dl className="grid gap-x-4 gap-y-1 text-sm sm:grid-cols-2">
+                      <div className="min-w-0"><dt className="inline text-gray-500">Platform: </dt><dd className="inline font-semibold text-gray-900">{xmlOptionLabel('platforms', secilenSiparis.xml_platform)}</dd></div>
+                      <div className="min-w-0"><dt className="inline text-gray-500">Kargo: </dt><dd className="inline font-semibold text-gray-900">{xmlOptionLabel('carriers', secilenSiparis.xml_kargo_firmasi)}</dd></div>
+                      <div className="min-w-0 sm:col-span-2"><dt className="inline text-gray-500">Barkod: </dt><dd className="inline break-all font-mono font-semibold text-gray-900">{secilenSiparis.xml_barkod || '—'}</dd></div>
+                      <div className="min-w-0"><dt className="inline text-gray-500">Koruyucu ambalaj: </dt><dd className="inline font-semibold text-gray-900">{secilenSiparis.xml_ambalaj ? `Evet (+${formatPrice(secilenSiparis.xml_ambalaj_ucreti)})` : 'Hayır'}</dd></div>
+                      {secilenSiparis.siparis_notu && <div className="min-w-0 sm:col-span-2"><dt className="inline text-gray-500">Not: </dt><dd className="inline whitespace-pre-wrap break-words text-gray-900">{secilenSiparis.siparis_notu}</dd></div>}
+                    </dl>
+                    {secilenSiparis.xml_etiket_url && <button type="button" onClick={() => void handleFisAc(secilenSiparis.id, undefined, 'label')} className="mt-2 inline-flex min-h-10 items-center text-sm font-semibold text-blue-600 hover:text-blue-700">Kargo etiketini aç ({secilenSiparis.xml_etiket_adi || 'PDF'})</button>}
+                    {!secilenSiparis.siparis_fis_url && <p className="mt-2 text-xs text-gray-500">Bu siparişte dekont yüklenmedi.</p>}
+                  </div>
+                )}
                 {secilenSiparis.siparis_fis_url && (
                   <div className="border-b pb-4">
                     <h3 className="font-semibold text-gray-900 mb-2">Sipariş Fişi</h3>

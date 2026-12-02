@@ -61,6 +61,10 @@ export default function Hesabim() {
     'hepsijet': {
       label: 'HepsiJet',
       url: 'https://hepsijet.com/kargo-takip?code='
+    },
+    'surat': {
+      label: 'Sürat Kargo',
+      url: 'https://suratkargo.com.tr/KargoTakip/?kargotakipno='
     }
   }
 

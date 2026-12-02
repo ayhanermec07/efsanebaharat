@@ -19,6 +19,9 @@ import { applyProductSeo, clearProductSeo } from '../lib/productSeo'
 import { canSeePrices, PUBLIC_PRICES_ENABLED } from '../lib/price-visibility'
 import PriceLocked from '../components/PriceLocked'
 import { categoryPathMap, productIdFromParam, productPath } from '../lib/seo-paths.mjs'
+import toast from 'react-hot-toast'
+import XmlOrderFields from '../components/XmlOrderFields'
+import { emptyXmlOrderFields, invokeErrorMessage, preferXmlStocks, useXmlOrderOptions, xmlOrderFieldsError, xmlOrderFieldsPayload } from '../lib/xml-order'
 import { attachViewerPrices, loadViewerPrices, PRODUCT_PUBLIC_COLUMNS, STOREFRONT_STOCK_COLUMNS } from '../lib/stock-prices'
 
 export default function UrunDetay() {
@@ -42,6 +45,11 @@ export default function UrunDetay() {
   const mounted = useRef(true)
   const [imageOpen, setImageOpen] = useState(false)
   const [categories, setCategories] = useState<CatalogCategory[]>([])
+  // XML müşterisi ürün sayfasından doğrudan pazaryeri siparişi verir (sepet yerine).
+  const isXmlCustomer = Boolean(user && musteriData?.musteri_tipi === 'xml_musteri')
+  const { options: xmlOptions, error: xmlOptionsError } = useXmlOrderOptions(isXmlCustomer)
+  const [xmlFields, setXmlFields] = useState(emptyXmlOrderFields)
+  const [xmlSubmitting, setXmlSubmitting] = useState(false)
 
   useEffect(() => {
     let active = true
@@ -109,10 +117,12 @@ export default function UrunDetay() {
     }
 
     const stoklar = attachViewerPrices(stokSatirlari || [], fiyatlar || [])
-    const filtreliStoklar = stoklar.filter(s =>
+    const uygunStoklar = stoklar.filter(s =>
       Number.isFinite(Number(s.fiyat)) && Number(s.fiyat)>0 &&
       (!s.stok_grubu || s.stok_grubu === 'hepsi' || s.stok_grubu === musteriTipi)
     )
+    // XML müşterisine aynı birimin hem genel hem XML satırı görünmesin; sunucu XML satırını fiyatlar.
+    const filtreliStoklar = musteriTipi === 'xml_musteri' ? preferXmlStocks(uygunStoklar) : uygunStoklar
 
     setUrun({
       ...data,
@@ -203,6 +213,27 @@ export default function UrunDetay() {
     setEklendi(true)
     window.clearTimeout(successTimer.current)
     successTimer.current = window.setTimeout(() => setEklendi(false), 1500)
+  }
+
+  async function handleXmlOrder() {
+    if (!urun || !secilenStok || xmlSubmitting) return
+    const problem = xmlOrderFieldsError(xmlFields, xmlOptions)
+    if (problem) { toast.error(problem); return }
+    setXmlSubmitting(true)
+    try {
+      const { data, error } = await supabase.functions.invoke('xml-musteri-siparis', { body: {
+        action: 'create',
+        items: [{ urun_id: urun.id, birim_turu: secilenStok.birim_turu, birim_adedi: secilenStok.birim_adedi, birim_adedi_turu: secilenStok.birim_adedi_turu || secilenStok.birim_turu, miktar }],
+        ...(await xmlOrderFieldsPayload(xmlFields, xmlOptions)),
+      } })
+      if (error || data?.error) throw new Error(await invokeErrorMessage(error, data, 'Sipariş gönderilemedi'))
+      toast.success(`${data.data.siparisNo} numaralı siparişiniz oluşturuldu`)
+      if (mounted.current) setXmlFields((current) => ({ ...emptyXmlOrderFields, platform: current.platform, carrier: current.carrier, packaging: current.packaging }))
+    } catch (error: any) {
+      toast.error(error.message || 'Sipariş gönderilemedi')
+    } finally {
+      if (mounted.current) setXmlSubmitting(false)
+    }
   }
 
   if (loading) {
@@ -368,6 +399,23 @@ export default function UrunDetay() {
               </div>
             </div>
 
+            {isXmlCustomer ? (
+              <div className="mt-6 min-w-0">
+                {xmlOptions ? <XmlOrderFields options={xmlOptions} value={xmlFields} onChange={setXmlFields} unitCount={miktar} onError={(message) => toast.error(message)} /> : <p className="rounded-lg bg-zinc-50 p-3 text-sm text-zinc-600">{xmlOptionsError || 'Sipariş seçenekleri yükleniyor...'}</p>}
+                {xmlFields.packaging && xmlOptions && secilenStok && <p className="mt-3 text-sm text-zinc-700">Tahmini toplam: <strong>{formatPrice(fiyat * miktar + xmlOptions.packaging_fee * miktar)}</strong> <span className="text-xs text-zinc-500">(ambalaj dahil)</span></p>}
+                <button
+                  type="button"
+                  onClick={() => { void handleXmlOrder() }}
+                  disabled={!secilenStok || !xmlOptions || xmlSubmitting}
+                  aria-busy={xmlSubmitting}
+                  className="mt-4 flex min-h-[48px] w-full items-center justify-center gap-2 rounded-lg bg-orange-600 px-4 font-bold text-white transition hover:bg-orange-700 disabled:cursor-not-allowed disabled:bg-zinc-200 disabled:text-zinc-500"
+                >
+                  <ShoppingBag className="h-5 w-5" />
+                  {xmlSubmitting ? 'Gönderiliyor...' : 'Sipariş oluştur'}
+                </button>
+                {urun.urun_kodu && <p className="mt-3 inline-block rounded-md bg-zinc-100 px-2.5 py-1 text-xs font-bold text-zinc-700">Stok kodu: <span className="break-all">{urun.urun_kodu}</span></p>}
+              </div>
+            ) : (
             <button
               type="button"
               onClick={() => { void handleSepeteEkle() }}
@@ -381,6 +429,7 @@ export default function UrunDetay() {
               {eklendi ? <Check className="h-5 w-5" /> : <ShoppingBag className="h-5 w-5" />}
               {eklendi ? 'Sepete eklendi' : 'Sepete ekle'}
             </button>
+            )}
 
             </div>
             <CategoryArtwork theme={detailTheme} part="lower" className="product-lower-art" />
