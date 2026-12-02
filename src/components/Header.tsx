@@ -174,7 +174,7 @@ export default function Header() {
         Sofranıza bir tutam lezzet
       </div>
       <div className="w-full px-4 sm:px-6 lg:px-8">
-        <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 gap-y-1 py-2 lg:grid-cols-[auto_minmax(330px,1fr)_minmax(200px,360px)_auto] lg:gap-x-5 lg:py-3">
+        <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 gap-y-1 py-2 lg:grid-cols-[auto_minmax(0,1fr)_minmax(180px,250px)_auto] xl:grid-cols-[auto_minmax(0,1fr)_minmax(200px,360px)_auto] lg:gap-x-5 lg:py-3">
           <Link to="/" className="order-1 flex min-w-0 max-w-full items-center justify-self-start" onClick={closeMenus}>
             <SiteImage variant="thumb" loading="eager" fetchPriority="high"
               src={logo.url ?? undefined}
@@ -187,12 +187,12 @@ export default function Header() {
 
           <nav className="order-3 col-span-full flex min-w-0 items-center justify-between gap-1 lg:order-2 lg:col-span-1 lg:justify-evenly" aria-label="Ana gezinme">
             <div ref={categoryMenuRef} onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) setShowCategoryMenu(false) }}>
-              <button ref={categoryToggleRef} type="button" onClick={() => { setShowCategoryMenu(value => !value); setSearchOpen(false); setShowUserMenu(false) }} aria-expanded={showCategoryMenu} aria-controls="header-category-tree" className="flex min-h-11 items-center gap-1 rounded-lg px-2 py-2 text-xs font-semibold text-brand-ink hover:bg-brand-soft sm:px-3 sm:text-sm">
+              <button ref={categoryToggleRef} type="button" onClick={() => { setShowCategoryMenu(value => !value); setSearchOpen(false); setShowUserMenu(false) }} aria-expanded={showCategoryMenu} aria-controls="header-category-tree" className="flex min-h-11 items-center gap-1 rounded-lg px-2 py-2 text-[13px] font-semibold text-brand-ink hover:bg-brand-soft sm:px-3 sm:text-[15px] lg:px-2 xl:px-3 xl:text-base">
                 Kategoriler <ChevronDown className={`h-4 w-4 transition-transform motion-reduce:transition-none ${showCategoryMenu ? 'rotate-180' : ''}`} aria-hidden="true" />
               </button>
               {showCategoryMenu && <CategoryMegaMenu nodes={categoryTree} error={categoryLoadError} onRetry={loadKategoriler} onNavigate={closeMenus} />}
             </div>
-            {navLinks.map(link => <NavLink key={link.to} to={link.to} onClick={closeMenus} className={({ isActive }) => `flex min-h-11 items-center whitespace-nowrap rounded-lg px-2 py-2 text-xs font-semibold transition sm:px-3 sm:text-sm ${isActive ? 'bg-brand-soft text-brand-ink' : 'text-brand-muted hover:bg-brand-soft hover:text-brand-ink'}`}>{link.label}</NavLink>)}
+            {navLinks.map(link => <NavLink key={link.to} to={link.to} onClick={closeMenus} className={({ isActive }) => `flex min-h-11 items-center whitespace-nowrap rounded-lg px-2 py-2 text-[13px] font-semibold transition sm:px-3 sm:text-[15px] lg:px-2 xl:px-3 xl:text-base ${isActive ? 'bg-brand-soft text-brand-ink' : 'text-brand-muted hover:bg-brand-soft hover:text-brand-ink'}`}>{link.label}</NavLink>)}
           </nav>
 
           <div className="order-2 flex shrink-0 items-center gap-1 lg:order-4 lg:gap-2">
