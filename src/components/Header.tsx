@@ -187,12 +187,12 @@ export default function Header() {
 
           <nav className="order-3 col-span-full flex min-w-0 items-center justify-between gap-1 lg:order-2 lg:col-span-1 lg:justify-evenly" aria-label="Ana gezinme">
             <div ref={categoryMenuRef} onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) setShowCategoryMenu(false) }}>
-              <button ref={categoryToggleRef} type="button" onClick={() => { setShowCategoryMenu(value => !value); setSearchOpen(false); setShowUserMenu(false) }} aria-expanded={showCategoryMenu} aria-controls="header-category-tree" className={`flex min-h-11 items-center gap-1 rounded-lg border px-1 py-2 text-sm font-semibold text-brand-ink transition sm:px-3 sm:text-base lg:px-2 xl:px-3 xl:text-[17px] ${showCategoryMenu ? 'border-brand-ink/40 bg-brand-soft' : 'border-transparent hover:bg-brand-soft'}`}>
+              <button ref={categoryToggleRef} type="button" onClick={() => { setShowCategoryMenu(value => !value); setSearchOpen(false); setShowUserMenu(false) }} aria-expanded={showCategoryMenu} aria-controls="header-category-tree" className={`flex min-h-11 items-center gap-1 rounded-lg px-1 py-2 text-sm font-semibold text-brand-ink decoration-2 underline-offset-[6px] transition sm:px-3 sm:text-base lg:px-2 xl:px-3 xl:text-[17px] ${showCategoryMenu ? 'underline' : 'hover:bg-brand-soft'}`}>
                 Kategoriler <ChevronDown className={`h-4 w-4 transition-transform motion-reduce:transition-none ${showCategoryMenu ? 'rotate-180' : ''}`} aria-hidden="true" />
               </button>
               {showCategoryMenu && <CategoryMegaMenu nodes={categoryTree} error={categoryLoadError} onRetry={loadKategoriler} onNavigate={closeMenus} />}
             </div>
-            {navLinks.map(link => <NavLink key={link.to} to={link.to} onClick={closeMenus} className={({ isActive }) => `flex min-h-11 items-center whitespace-nowrap rounded-lg border px-1 py-2 text-sm font-semibold text-brand-ink transition sm:px-3 sm:text-base lg:px-2 xl:px-3 xl:text-[17px] ${isActive ? 'border-brand-ink/40 bg-brand-soft' : 'border-transparent hover:bg-brand-soft'}`}>{link.label}</NavLink>)}
+            {navLinks.map(link => <NavLink key={link.to} to={link.to} onClick={closeMenus} className={({ isActive }) => `flex min-h-11 items-center whitespace-nowrap rounded-lg px-1 py-2 text-sm font-semibold text-brand-ink decoration-2 underline-offset-[6px] transition sm:px-3 sm:text-base lg:px-2 xl:px-3 xl:text-[17px] ${isActive ? 'underline' : 'hover:bg-brand-soft'}`}>{link.label}</NavLink>)}
           </nav>
 
           <div className="order-2 flex shrink-0 items-center gap-1 lg:order-4 lg:gap-2">
