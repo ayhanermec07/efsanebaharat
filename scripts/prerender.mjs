@@ -118,7 +118,10 @@ export function renderPage(template, { title, description, canonical, robots = '
     .replace(/<title>[\s\S]*?<\/title>/, '')
     .replace(/<meta name="description"[^>]*>\s*/, '')
     .replace('</head>', `  ${head}\n</head>`)
-    .replace('<div id="root"></div>', `<div id="root"><div class="prerender" style="max-width:72rem;margin:0 auto;padding:1rem;font-family:system-ui,sans-serif;line-height:1.5">${body}</div></div>`)
+    // Ziyaretçide uygulama açılana kadar bu düz içerik gizli tutulur (aksi halde bir anlığına
+    // yazılar/fiyatlar görünüp kaybolur). Botlar HTML'i olduğu gibi okur; JavaScript'i
+    // çalışmayan tarayıcıda içerik 3 sn sonra görünür hale gelir.
+    .replace('<div id="root"></div>', `<div id="root"><style>@keyframes prerender-show{to{visibility:visible}}.prerender{visibility:hidden;animation:prerender-show 0s 3s forwards}</style><div class="prerender" style="max-width:72rem;margin:0 auto;padding:1rem;font-family:system-ui,sans-serif;line-height:1.5">${body}</div></div>`)
 }
 
 const nav = (links) => `<nav aria-label="Sayfa yolu"><ol style="display:flex;flex-wrap:wrap;gap:.5rem;list-style:none;padding:0">${links.map((l) => `<li><a href="${esc(l.path)}">${esc(l.name)}</a></li>`).join('<li>›</li>')}</ol></nav>`
