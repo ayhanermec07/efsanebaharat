@@ -28,8 +28,8 @@ interface ThemeContextType {
 }
 
 const defaultLogo: LogoSettings = {
-    url: null,
-    width: 120,
+    url: '/logos/efsane-baharat.webp',
+    width: 164,
 }
 
 const defaultSiteInfo: SiteInfoSettings = {
@@ -42,11 +42,13 @@ const defaultSiteInfo: SiteInfoSettings = {
 }
 
 const normalizeLogo = (value: unknown): LogoSettings => {
-    const setting = value && typeof value === 'object' ? value as Partial<LogoSettings> : {}
+    const setting = value && typeof value === 'object' ? value as Partial<LogoSettings> & { format?: string } : {}
+    // Önceki kayıtlar ayrı firma adının yanında gösterilen kare simge içindi.
+    if (setting.format !== 'wordmark') return defaultLogo
     const requestedWidth = Number(setting.width)
 
     return {
-        url: typeof setting.url === 'string' && setting.url.length > 0 ? setting.url : null,
+        url: typeof setting.url === 'string' && setting.url.length > 0 ? setting.url : defaultLogo.url,
         width: Number.isFinite(requestedWidth) ? Math.min(240, Math.max(50, requestedWidth)) : defaultLogo.width,
     }
 }
@@ -145,12 +147,12 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
     }
 
     const updateLogo = async (settings: LogoSettings) => {
-        const normalizedSettings = normalizeLogo(settings)
+        const normalizedSettings = normalizeLogo({ ...settings, format: 'wordmark' })
         const { error } = await supabase
             .from('site_settings')
             .upsert({
                 setting_key: 'logo',
-                setting_value: normalizedSettings,
+                setting_value: { ...normalizedSettings, format: 'wordmark' },
                 updated_at: new Date().toISOString()
             }, { onConflict: 'setting_key' })
 

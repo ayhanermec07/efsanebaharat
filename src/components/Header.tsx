@@ -1,6 +1,6 @@
 import { SiteImage } from './SiteImage'
 import { Link, NavLink, useNavigate } from 'react-router-dom'
-import { ChevronDown, LayoutDashboard, LogOut, Menu, Search, ShoppingBag, Sprout, User, X } from 'lucide-react'
+import { ChevronDown, LayoutDashboard, LogOut, Menu, Search, ShoppingBag, User, X } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useAuth } from '../contexts/AuthContext'
 import { useSepet } from '../contexts/SepetContext'
@@ -22,7 +22,7 @@ const navLinks = [
 
 export default function Header() {
   const { user, isAdmin, musteriData, signOut } = useAuth()
-  const { logo, siteInfo, loading: themeLoading } = useTheme()
+  const { logo, siteInfo } = useTheme()
   const { sepetItems, toplamAdet } = useSepet()
   const [menuOpen, setMenuOpen] = useState(false)
   const [searchOpen, setSearchOpen] = useState(false)
@@ -166,9 +166,6 @@ export default function Header() {
   }, [])
 
   const cartCount = toplamAdet || sepetItems.length
-  const logoSetting = Math.min(240, Math.max(50, Number(logo.width) || 120))
-  // Üst menüde başlık ve işlem ikonları her ekranda rahatça sığmalıdır.
-  const logoSize = Math.min(40, Math.round(36 + ((logoSetting - 50) / 190) * 20))
   const canAccessAdmin = isAdmin || musteriData?.musteri_tipi === 'admin'
 
   return (
@@ -178,23 +175,14 @@ export default function Header() {
       </div>
       <div className="w-full px-4 sm:px-6 lg:px-8">
         <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 gap-y-1 py-2 lg:grid-cols-[auto_minmax(330px,1fr)_minmax(200px,360px)_auto] lg:gap-x-5 lg:py-3">
-          <Link to="/" className="order-1 flex min-w-0 items-center gap-2" onClick={closeMenus}>
-            <div
-              className={`flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-lg ${logo.url ? 'border border-brand-line bg-brand-paper' : 'text-emerald-700'}`}
-              style={logo.url ? { width: logoSize, height: logoSize } : undefined}
-            >
-              {logo.url ? (
-                <SiteImage variant="thumb" loading="eager"
-                  src={getImageUrl(logo.url)}
-                  alt={`${siteInfo.siteName} logosu`}
-                  fetchPriority="high"
-                  className="h-full w-full object-contain object-center"
-                />
-              ) : themeLoading ? null : <Sprout aria-hidden="true" className="h-7 w-7" />}
-            </div>
-            <div className="min-w-0">
-              <div className="truncate font-display text-lg font-semibold leading-tight tracking-tight text-brand-ink sm:text-xl">{siteInfo.siteName}</div>
-            </div>
+          <Link to="/" className="order-1 flex min-w-0 max-w-full items-center justify-self-start" onClick={closeMenus}>
+            <SiteImage variant="thumb" loading="eager" fetchPriority="high"
+              src={logo.url ?? undefined}
+              alt={`${siteInfo.siteName} ana sayfa`}
+              sizes={`${logo.width}px`}
+              style={{ width: logo.width }}
+              className="h-16 max-w-full object-contain object-left lg:h-[70px]"
+            />
           </Link>
 
           <nav className="order-3 col-span-full flex min-w-0 items-center justify-between gap-1 lg:order-2 lg:col-span-1 lg:justify-evenly" aria-label="Ana gezinme">

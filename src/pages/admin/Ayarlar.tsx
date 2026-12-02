@@ -65,7 +65,6 @@ export default function Ayarlar() {
     const [newAdminLoading, setNewAdminLoading] = useState(false)
 
     const fileInputRef = useRef<HTMLInputElement>(null)
-    const logoPreviewSize = Math.round(36 + ((Math.min(240, Math.max(50, logoWidth)) - 50) / 190) * 56)
 
     const handleThemeSave = async () => {
         setLoading(true)
@@ -380,8 +379,9 @@ export default function Ayarlar() {
                                             <SiteImage variant="thumb"
                                                 src={logo.url}
                                                 alt="Site Logo"
-                                                style={{ width: logoPreviewSize, height: logoPreviewSize, margin: '0 auto' }}
-                                                className="rounded-lg border border-gray-200 bg-white object-cover object-center"
+                                                sizes={`${logoWidth}px`}
+                                                style={{ width: logoWidth }}
+                                                className="mx-auto h-16 max-w-full object-contain"
                                             />
                                         </div>
                                     ) : (
