@@ -40,7 +40,6 @@ const AdminBayiSatislari = lazy(() => import('./pages/admin/BayiSatislari'))
 const AdminMusteriler = lazy(() => import('./pages/admin/Musteriler'))
 const AdminKampanyalar = lazy(() => import('./pages/admin/KampanyalarYonetim'))
 const AdminSorular = lazy(() => import('./pages/admin/Sorular'))
-const AdminCanliDestek = lazy(() => import('./pages/admin/CanliDestek'))
 const AdminIskontoGruplari = lazy(() => import('./pages/admin/IskontoGruplari'))
 const AdminAyarlar = lazy(() => import('./pages/admin/Ayarlar'))
 const AdminXMLYonetim = lazy(() => import('./pages/admin/XMLYonetim'))
@@ -96,7 +95,6 @@ function App() {
                 <Route path="musteriler" element={<AdminMusteriler />} />
                 <Route path="kampanyalar" element={<AdminKampanyalar />} />
                 <Route path="sorular" element={<AdminSorular />} />
-                <Route path="canli-destek" element={<AdminCanliDestek />} />
                 <Route path="iskonto" element={<AdminIskontoGruplari />} />
                 <Route path="stok-azalan" element={<AdminStokAzalan />} />
                 <Route path="ayarlar" element={<AdminAyarlar />} />

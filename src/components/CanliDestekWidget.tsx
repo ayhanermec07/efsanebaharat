@@ -1,26 +1,12 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { MessageCircle, X } from 'lucide-react'
-import { publicSupabase } from '../lib/supabase'
+import { useWhatsappNumber } from '../lib/whatsapp'
 import { whatsappHref } from '../lib/contact-form'
 
 export default function CanliDestekWidget() {
   const [isOpen, setIsOpen] = useState(false)
-  const [whatsapp, setWhatsapp] = useState<string | null>(null)
-
-  useEffect(() => {
-    let active = true
-    void publicSupabase.from('whatsapp_numbers')
-      .select('phone_number')
-      .eq('is_active', true)
-      .limit(1)
-      .maybeSingle()
-      .then(({ data }) => {
-        const number = data?.phone_number?.replace(/\D/g, '')
-        if (active && number && number.length >= 10 && number.length <= 15) setWhatsapp(number)
-      })
-    return () => { active = false }
-  }, [])
+  const whatsapp = useWhatsappNumber()
 
   return (
     <div className="fixed bottom-4 right-4 z-50 max-w-[calc(100vw-2rem)] sm:bottom-6 sm:right-6">

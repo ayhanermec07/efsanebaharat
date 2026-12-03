@@ -1,5 +1,6 @@
 .leaf-catalog-filters { position: fixed; top: var(--store-header-height, 120px); inset-inline: 0; z-index: 35; height: 84px; pointer-events: none; }
 .leaf-catalog-content { padding-top: 32px; }
+@media (max-width: 1023px) { .leaf-catalog-content { padding-top: 60px; } }
 .leaf-catalog-trigger { position: relative; display: block; margin-left: 12px; width: 84px; height: 84px; border-radius: 10px; color: #6b775b; pointer-events: auto; }
 .leaf-catalog-art { position: absolute; top: 0; left: 0; width: 84px; transform-origin: 50% 0; }
 .leaf-catalog-art .art-decoration { width:84px; height:80px; object-fit:contain; object-position:top; }

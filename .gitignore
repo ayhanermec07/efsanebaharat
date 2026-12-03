@@ -29,8 +29,6 @@ public/images/*
 *.njsproj
 *.sln
 *.sw?
-testsprite_tests/tmp/
-testsprite_tests/tmp/config.json
 
 # Retired local secrets and one-off admin scripts
 SUPABASE-MCP-*.md

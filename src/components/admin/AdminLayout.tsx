@@ -14,7 +14,6 @@ import {
   Truck,
   Store,
   BarChart3,
-  Headphones,
   Percent,
   ExternalLink,
   Settings,
@@ -107,8 +106,7 @@ export default function AdminLayout() {
       { path: '/admin/musteriler', icon: Users, label: 'Müşteriler' },
       { path: '/admin/bayiler', icon: Store, label: 'Bayiler' },
       { path: '/admin/iskonto', icon: Percent, label: 'İskonto Grupları' },
-      { path: '/admin/sorular', icon: MessageSquare, label: 'Sorular' },
-      { path: '/admin/canli-destek', icon: Headphones, label: 'Canlı Destek' }
+      { path: '/admin/sorular', icon: MessageSquare, label: 'Sorular' }
     ] },
     { label: 'Ayarlar', items: [
       { path: '/admin/ayarlar', icon: Settings, label: 'Site Ayarları' },

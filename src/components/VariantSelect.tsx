@@ -72,7 +72,8 @@ export default function VariantSelect({ options, selectedId, onChange, disabled 
   if (!selected) return <div className="product-variant-static">Stok seçiniz</div>
 
   const selectedPrice = priceText(selected.price)
-  const label = <><span className="product-variant-label">{selected.label}</span>{selectedPrice && <span className="product-variant-price">{selectedPrice}</span>}</>
+  // Seçili seçeneğin fiyatı kartın altında büyük yazılır; burada tekrar edilmez.
+  const label = <span className="product-variant-label">{selected.label}</span>
   if (options.length === 1) return <div className="product-variant-static">{label}</div>
 
   return <>

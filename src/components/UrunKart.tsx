@@ -12,7 +12,8 @@ import { selectCurrentVariant } from '../lib/product-variants'
 import { canSeePrices } from '../lib/price-visibility'
 import PriceLocked from './PriceLocked'
 import './urun-kart.css'
-import { productPath } from '../lib/seo-paths.mjs'
+import { displayName, productPath } from '../lib/seo-paths.mjs'
+import { akilliBirimGoster } from '../utils/birimDonusturucu'
 
 interface UrunKartProps {
   urun: any
@@ -109,11 +110,6 @@ export default function UrunKart({ urun, kampanya, imageSizes }: UrunKartProps) 
   const fiyatGorunur = canSeePrices({ isAdmin, musteriTipi: musteriData?.musteri_tipi })
 
   const handleSepeteEkle = async () => {
-    if (!user) {
-      navigate('/giris')
-      return
-    }
-
     if (!secilenStok || addPending.current) return
 
     addPending.current = true
@@ -152,7 +148,7 @@ export default function UrunKart({ urun, kampanya, imageSizes }: UrunKartProps) 
             <SiteImage
               sizes={imageSizes}
               src={ilkGorsel}
-              alt={urun.urun_adi}
+              alt={displayName(urun.urun_adi)}
               className="h-full w-full object-contain p-3 motion-safe:transition motion-safe:duration-300 motion-safe:group-hover:scale-[1.03] sm:p-5"
               loading="lazy"
               onError={() => setImgError(true)}
@@ -177,11 +173,11 @@ export default function UrunKart({ urun, kampanya, imageSizes }: UrunKartProps) 
         <div className="min-w-0 flex-1">
           <Link to={productPath(urun)} className="block min-w-0">
             <h3 className="product-card-title line-clamp-2">
-              {urun.urun_adi}
+              {displayName(urun.urun_adi)}
             </h3>
           </Link>
           <div className="mt-1 min-w-0 truncate text-xs font-medium text-zinc-500">
-            {urun.markalar?.marka_adi || urun.kategoriler?.kategori_adi || 'Efsane Baharat'}
+            {displayName(urun.markalar?.marka_adi || urun.kategoriler?.kategori_adi || 'Efsane Baharat')}
           </div>
         </div>
 
@@ -189,7 +185,7 @@ export default function UrunKart({ urun, kampanya, imageSizes }: UrunKartProps) 
           key={scope}
           options={satisaHazirStoklar.map((stok: any) => ({
             id: stok.id,
-            label: `${stok.birim_adedi || 1} ${(stok.birim_adedi_turu || stok.birim_turu || '').toUpperCase()}`,
+            label: akilliBirimGoster(stok.birim_adedi || 1, stok.birim_adedi_turu || stok.birim_turu),
             price: fiyatGorunur ? fiyatHesapla(stok).satisFiyati : null,
           }))}
           selectedId={secilenStok?.id || ''}
@@ -218,7 +214,7 @@ export default function UrunKart({ urun, kampanya, imageSizes }: UrunKartProps) 
           </div>
         </div>
 
-        {user && fiyatGorunur ? (
+        {fiyatGorunur ? (
           <button
             type="button"
             onClick={() => { void handleSepeteEkle().catch(() => { /* SepetContext hata mesajını gösterir. */ }) }}

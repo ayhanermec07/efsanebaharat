@@ -13,9 +13,11 @@ import CategoryNavigation from './CategoryNavigation'
 import CategoryMegaMenu from './CategoryMegaMenu'
 import { formatPrice } from '../lib/currency'
 import AccessibleModal from './admin/AccessibleModal'
-import { productPath } from '../lib/seo-paths.mjs'
+import { displayName, productPath } from '../lib/seo-paths.mjs'
+import { useHasActiveCampaigns } from '../lib/active-campaigns'
+import { freeShippingLabel, useShippingInfo } from '../lib/shipping'
 
-const navLinks = [
+const allNavLinks = [
   { to: '/en-cok-satan', label: 'En Çok Satanlar' },
   { to: '/kampanyalar', label: 'Kampanyalar' },
 ]
@@ -35,6 +37,9 @@ export default function Header() {
   const [categoryLoadError, setCategoryLoadError] = useState(false)
   const categoryTree = useMemo(() => buildCategoryTree(kategoriler), [kategoriler])
   const navigate = useNavigate()
+  const hasCampaigns = useHasActiveCampaigns()
+  const shipping = useShippingInfo()
+  const navLinks = allNavLinks.filter(link => link.to !== '/kampanyalar' || hasCampaigns)
 
   const headerRef = useRef<HTMLElement>(null)
   const searchInputRef = useRef<HTMLInputElement>(null)
@@ -171,7 +176,7 @@ export default function Header() {
   return (
     <header ref={headerRef} className="sticky top-0 z-40 border-b border-brand-line bg-brand-paper">
       <div className="site-primary-bg px-4 py-1 text-center text-[10px] font-medium uppercase tracking-[0.14em] text-white">
-        Sofranıza bir tutam lezzet
+        {shipping?.freeThreshold ? `${freeShippingLabel(shipping.freeThreshold)} siparişlerde kargo ücretsiz` : 'Sofranıza bir tutam lezzet'}
       </div>
       <div className="w-full px-4 sm:px-6 lg:px-8">
         <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 gap-y-1 py-2 lg:grid-cols-[auto_minmax(0,1fr)_minmax(180px,220px)_auto] xl:grid-cols-[auto_minmax(0,1fr)_minmax(200px,360px)_auto] lg:gap-x-5 lg:py-3">
@@ -317,7 +322,7 @@ export default function Header() {
                             )}
                           </div>
                           <div className="min-w-0 flex-1">
-                            <div className="truncate text-sm font-semibold text-zinc-900">{urun.urun_adi}</div>
+                            <div className="truncate text-sm font-semibold text-zinc-900">{displayName(urun.urun_adi)}</div>
                             {urun.kategoriAdi && <div className="truncate text-xs text-zinc-500">{urun.kategoriAdi}</div>}
                             {urun.ilkStok && <div className="text-sm font-bold text-amber-700">{formatPrice(Number(urun.ilkStok.fiyat))}</div>}
                           </div>

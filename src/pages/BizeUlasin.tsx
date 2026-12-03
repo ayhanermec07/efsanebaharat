@@ -4,7 +4,8 @@ import { useAuth } from '../contexts/AuthContext'
 import SellerInformation from '../components/SellerInformation'
 import GuestContactForm from '../components/GuestContactForm'
 import { supabase } from '../lib/supabase'
-import { Send } from 'lucide-react'
+import { MapPin, Phone, Send } from 'lucide-react'
+import { businessInfo } from '../lib/business-info'
 import toast from 'react-hot-toast'
 
 const KONULAR = [
@@ -213,6 +214,14 @@ export default function BizeUlasin() {
           </div>
           <section aria-label="İşletme ve iletişim bilgileri" className="support-contact-paper mt-6 min-w-0 space-y-4 rounded-lg p-5 text-gray-700">
             <SellerInformation variant="contact" />
+            <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
+              <a href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(businessInfo.address)}`} target="_blank" rel="noopener noreferrer" className="shop-btn-secondary gap-2">
+                <MapPin className="h-4 w-4" aria-hidden="true" />Haritada aç / yol tarifi
+              </a>
+              <a href={businessInfo.phoneHref} className="shop-btn-secondary gap-2">
+                <Phone className="h-4 w-4" aria-hidden="true" />Hemen ara
+              </a>
+            </div>
           </section>
 
           {/* Info Box */}

@@ -17,11 +17,12 @@ test('girişten sonra yalnız beklenen mağaza yollarına döner', () => {
   assert.equal(loginDestination('/sepet', null), '/sepet')
   assert.equal(loginDestination(null, '/bize-ulasin'), '/bize-ulasin')
   assert.equal(loginDestination(null, '/urun/00000000-0000-0000-0000-000000000101'), '/urun/00000000-0000-0000-0000-000000000101')
+  assert.equal(loginDestination(null, '/urun/tatli-pul-biber-00000000-0000-0000-0000-000000000101'), '/urun/tatli-pul-biber-00000000-0000-0000-0000-000000000101')
   assert.equal(loginDestination(null, null), '/')
 })
 
 test('harici veya ters eğik çizgili yönlendirmeyi reddeder', () => {
-  for (const path of ['https://evil.test', '//evil.test', '/\\evil.test', '/%5cevil.test', '/admin', '/urun/../../admin']) {
+  for (const path of ['https://evil.test', '//evil.test', '/\\evil.test', '/%5cevil.test', '/admin', '/urun/../../admin', '/urun/Kötü-00000000-0000-0000-0000-000000000101', '/urun/a/b-00000000-0000-0000-0000-000000000101']) {
     assert.equal(loginDestination(path, null), '/', path)
   }
 })

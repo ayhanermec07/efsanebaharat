@@ -31,6 +31,31 @@ const SepetContext = createContext<SepetContextType | undefined>(undefined)
 
 const CLEAR_LOCK = '*'
 const SYNC_KEY = 'efsane-sepet-surumu'
+// Giriş yapmamış ziyaretçinin sepeti yalnız bu tarayıcıda tutulur. Fiyatlar
+// yalnız gösterim içindir; girişte satırlar sunucuya aktarılır ve sunucu fiyatı
+// yeniden hesaplar.
+const GUEST_KEY = 'efsane-misafir-sepeti'
+const GUEST_LIMIT = 100
+
+function readGuestCart(): SepetItem[] {
+  try {
+    const parsed = JSON.parse(window.localStorage.getItem(GUEST_KEY) || '[]')
+    if (!Array.isArray(parsed)) return []
+    return parsed
+      .filter((item) => item && typeof item.stok_varyant_id === 'string' && Number(item.miktar) > 0)
+      .slice(0, GUEST_LIMIT)
+      .map((item) => ({ ...item, miktar: Number(item.miktar), birim_fiyat: Number(item.birim_fiyat) || 0 }))
+  } catch {
+    return []
+  }
+}
+
+function writeGuestCart(items: SepetItem[]) {
+  try {
+    if (items.length) window.localStorage.setItem(GUEST_KEY, JSON.stringify(items.slice(0, GUEST_LIMIT)))
+    else window.localStorage.removeItem(GUEST_KEY)
+  } catch { /* depolama kapalı olabilir */ }
+}
 const isPieceUnit = (unit?: string) => (unit || '').trim().toLowerCase() === 'adet'
 const isOnline = () => typeof navigator === 'undefined' || navigator.onLine !== false
 
@@ -42,6 +67,7 @@ export function SepetProvider({ children }: { children: React.ReactNode }) {
   const [bekleyenStoklar, setBekleyenStoklar] = useState<ReadonlySet<string>>(() => new Set())
   const locks = useRef(new Set<string>())
   const loadSequence = useRef(0)
+  const merging = useRef(false)
 
   const customerId = musteriData?.id
   const customerInactive = musteriData?.aktif_durum === false
@@ -50,7 +76,12 @@ export function SepetProvider({ children }: { children: React.ReactNode }) {
   // doğrulanmış liste korunur ve hata ayrıca gösterilir.
   const loadCart = useCallback(async (): Promise<boolean> => {
     const sequence = ++loadSequence.current
-    if (!user || !customerId || customerInactive) {
+    if (!user) {
+      setSepetItems(readGuestCart())
+      setSepetHatasi(null)
+      return true
+    }
+    if (!customerId || customerInactive) {
       setSepetItems([])
       setSepetHatasi(null)
       return true
@@ -82,11 +113,33 @@ export function SepetProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => { void loadCart() }, [loadCart])
 
+  // Ziyaretçi sepeti, giriş yapan aktif müşterinin sunucu sepetine bir kez aktarılır.
+  useEffect(() => {
+    if (!user || !customerId || customerInactive || merging.current) return
+    const guestItems = readGuestCart()
+    if (!guestItems.length) return
+    merging.current = true
+    void (async () => {
+      let failed = 0
+      for (const item of guestItems) {
+        const { error } = await supabase.rpc('add_cart_item', { p_stok_varyant_id: item.stok_varyant_id, p_miktar: Number(item.miktar) })
+        if (error) failed++
+      }
+      writeGuestCart([])
+      merging.current = false
+      await loadCart()
+      announceChange()
+      if (failed === guestItems.length) toast.error('Giriş öncesi sepetinizdeki ürünler artık satışta değil veya stokta yok')
+      else if (failed) toast('Giriş öncesi sepetinizdeki bazı ürünler eklenemedi (stok veya satış durumu değişmiş)')
+      else toast.success('Giriş öncesi sepetiniz hesabınıza aktarıldı')
+    })()
+  }, [customerId, customerInactive, loadCart, user])
+
   // İki sekme: odak/görünürlük değişiminde ve diğer sekmenin mutation
   // sinyalinde sunucu sepeti yeniden okunur.
   useEffect(() => {
     const reload = () => { if (document.visibilityState !== 'hidden') void loadCart() }
-    const onStorage = (event: StorageEvent) => { if (event.key === SYNC_KEY) void loadCart() }
+    const onStorage = (event: StorageEvent) => { if (event.key === SYNC_KEY || event.key === GUEST_KEY) void loadCart() }
     window.addEventListener('focus', reload)
     document.addEventListener('visibilitychange', reload)
     window.addEventListener('storage', onStorage)
@@ -135,6 +188,13 @@ export function SepetProvider({ children }: { children: React.ReactNode }) {
     }
   }, [loadCart, precheck])
 
+  const updateGuest = (change: (items: SepetItem[]) => SepetItem[]): CartCommandResult => {
+    const next = change(readGuestCart())
+    writeGuestCart(next)
+    setSepetItems(next)
+    return { ok: true }
+  }
+
   const notify = (result: CartCommandResult) => {
     if ('reason' in result) toast.error(result.message, { id: `sepet-${result.reason}` })
     return result
@@ -143,6 +203,15 @@ export function SepetProvider({ children }: { children: React.ReactNode }) {
   const sepeteEkle = async (item: SepetItem) => {
     const invalid = validateCartQuantity(Number(item.miktar), isPieceUnit(item.birim_turu), 0.001)
     if (invalid) return notify(cartFailure(invalid))
+    if (!user) {
+      const result = updateGuest((items) => {
+        const existing = items.find((candidate) => candidate.stok_varyant_id === item.stok_varyant_id)
+        if (existing) return items.map((candidate) => candidate === existing ? { ...candidate, miktar: candidate.miktar + Number(item.miktar) } : candidate)
+        return [...items, { ...item, miktar: Number(item.miktar) }]
+      })
+      toast.success('Ürün sepete eklendi')
+      return result
+    }
     const result = await runCommand(item.stok_varyant_id, () =>
       supabase.rpc('add_cart_item', { p_stok_varyant_id: item.stok_varyant_id, p_miktar: Number(item.miktar) }))
     if (result.ok) toast.success('Ürün sepete eklendi')
@@ -150,6 +219,7 @@ export function SepetProvider({ children }: { children: React.ReactNode }) {
   }
 
   const sepettenCikar = async (stokVaryantId: string) => {
+    if (!user) return updateGuest((items) => items.filter((item) => item.stok_varyant_id !== stokVaryantId))
     const result = await runCommand(stokVaryantId, () =>
       supabase.rpc('remove_cart_item', { p_stok_varyant_id: stokVaryantId }))
     return notify(result)
@@ -164,13 +234,14 @@ export function SepetProvider({ children }: { children: React.ReactNode }) {
     if (miktar <= 0) return sepettenCikar(stokVaryantId)
     const invalid = validateCartQuantity(Number(miktar), isPieceUnit(item.birim_turu), Number(item.min_siparis_miktari || 1))
     if (invalid) return notify(cartFailure(invalid))
+    if (!user) return updateGuest((items) => items.map((candidate) => candidate.stok_varyant_id === stokVaryantId ? { ...candidate, miktar: Number(miktar) } : candidate))
     const result = await runCommand(stokVaryantId, () =>
       supabase.rpc('set_cart_item', { p_stok_varyant_id: stokVaryantId, p_miktar: Number(miktar) }))
     return notify(result)
   }
 
   const sepetiTemizle = async () => {
-    if (!user) { setSepetItems([]); return { ok: true } as const }
+    if (!user) return updateGuest(() => [])
     if (locks.current.size > 0) return notify(cartFailure('busy'))
     const result = await runCommand(CLEAR_LOCK, () => supabase.rpc('clear_cart_items'))
     return notify(result)

@@ -1,7 +1,7 @@
 import { SiteImage } from '../components/SiteImage'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { useLocation, useNavigate, useParams } from 'react-router-dom'
-import { AlertCircle, Check, Minus, Plus, RotateCcw, ShoppingBag, Sprout } from 'lucide-react'
+import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
+import { AlertCircle, Check, ChevronRight, Minus, Plus, RotateCcw, ShoppingBag, Sprout, Truck } from 'lucide-react'
 import UrunSoruModul from '../components/UrunSoruModul'
 import { useAuth } from '../contexts/AuthContext'
 import { useSepet } from '../contexts/SepetContext'
@@ -14,14 +14,16 @@ import CategoryArtwork from '../components/CategoryArtwork'
 import AccessibleModal from '../components/admin/AccessibleModal'
 import { loadCategories } from '../lib/category-hierarchy'
 import { resolveCategoryTheme } from '../lib/category-artwork'
-import type { CatalogCategory } from '../lib/catalog'
+import { loadPublicCatalog, type CatalogCategory, type CatalogProduct } from '../lib/catalog'
+import UrunKart from '../components/UrunKart'
 import { applyProductSeo, clearProductSeo } from '../lib/productSeo'
 import { canSeePrices, PUBLIC_PRICES_ENABLED } from '../lib/price-visibility'
 import PriceLocked from '../components/PriceLocked'
-import { categoryPathMap, productIdFromParam, productPath } from '../lib/seo-paths.mjs'
+import { categoryPathMap, displayName, productIdFromParam, productPath } from '../lib/seo-paths.mjs'
 import toast from 'react-hot-toast'
 import XmlOrderFields from '../components/XmlOrderFields'
 import { emptyXmlOrderFields, invokeErrorMessage, preferXmlStocks, useXmlOrderOptions, xmlOrderFieldsError, xmlOrderFieldsPayload } from '../lib/xml-order'
+import { shippingSummary, useShippingInfo } from '../lib/shipping'
 import { attachViewerPrices, loadViewerPrices, PRODUCT_PUBLIC_COLUMNS, STOREFRONT_STOCK_COLUMNS } from '../lib/stock-prices'
 
 export default function UrunDetay() {
@@ -32,6 +34,7 @@ export default function UrunDetay() {
   const { sepeteEkle } = useSepet()
   const { user, isAdmin, musteriData, grupIskontoOrani, ozelIskontoOrani } = useAuth()
   const fiyatGorunur = canSeePrices({ isAdmin, musteriTipi: musteriData?.musteri_tipi })
+  const kargoBilgisi = shippingSummary(useShippingInfo())
   const [urun, setUrun] = useState<any>(null)
   const [secilenStok, setSecilenStok] = useState<any>(null)
   const [miktar, setMiktar] = useState(1)
@@ -50,6 +53,7 @@ export default function UrunDetay() {
   const { options: xmlOptions, error: xmlOptionsError } = useXmlOrderOptions(isXmlCustomer)
   const [xmlFields, setXmlFields] = useState(emptyXmlOrderFields)
   const [xmlSubmitting, setXmlSubmitting] = useState(false)
+  const [benzerUrunler, setBenzerUrunler] = useState<CatalogProduct[]>([])
 
   useEffect(() => {
     let active = true
@@ -168,6 +172,17 @@ export default function UrunDetay() {
     return clearProductSeo
   }, [urun, categories])
 
+  // Aynı kategoriden (yoksa markadan) en fazla 5 benzer ürün; hata sessizce boş raf olur.
+  useEffect(() => {
+    setBenzerUrunler([])
+    if (!urun?.id || (!urun.kategori_id && !urun.marka_id)) return
+    const controller = new AbortController()
+    loadPublicCatalog(urun.kategori_id ? { kategori: urun.kategori_id, limit: 12 } : { marka: urun.marka_id, limit: 12 }, controller.signal)
+      .then(page => setBenzerUrunler(page.urunler.filter(item => item.id !== urun.id).slice(0, 5)))
+      .catch(() => { /* öneri rafı isteğe bağlıdır */ })
+    return () => controller.abort()
+  }, [urun?.id, urun?.kategori_id, urun?.marka_id])
+
   // Eski /urun/<uuid> ve adı değişmiş adresler okunabilir kalıcı adrese taşınır.
   useEffect(() => {
     if (!urun) return
@@ -181,11 +196,6 @@ export default function UrunDetay() {
   }
 
   async function handleSepeteEkle() {
-    if (!user) {
-      navigate('/giris')
-      return
-    }
-
     if (!urun || !secilenStok || ekleniyor || !fiyatGorunur) return
 
     const gorsel = getImageUrl(urun.urun_gorselleri?.[0]?.gorsel_url)
@@ -252,8 +262,23 @@ export default function UrunDetay() {
   const minimumMiktar = secilenStok?.min_siparis_miktari || 1
   const detailTheme = resolveCategoryTheme(categories, urun.kategori_id, 'urun_detay_temasi')
 
+  const kategoriYolu = urun.kategoriler?.id ? categoryPathMap(categories).get(urun.kategoriler.id) : null
+
   return (
     <div className="shop-container py-6 sm:py-8">
+      <nav aria-label="Konum" className="mb-4 min-w-0 text-sm text-brand-muted">
+        <ol className="flex min-w-0 flex-wrap items-center gap-1">
+          <li><Link to="/" className="inline-flex min-h-8 items-center hover:text-brand-ink hover:underline">Ana sayfa</Link></li>
+          <li aria-hidden="true"><ChevronRight className="h-3.5 w-3.5" /></li>
+          {urun.kategoriler?.kategori_adi ? (
+            <li className="min-w-0"><Link to={kategoriYolu || '/urunler'} className="inline-flex min-h-8 items-center break-words hover:text-brand-ink hover:underline">{urun.kategoriler.kategori_adi}</Link></li>
+          ) : (
+            <li><Link to="/urunler" className="inline-flex min-h-8 items-center hover:text-brand-ink hover:underline">Ürünler</Link></li>
+          )}
+          <li aria-hidden="true"><ChevronRight className="h-3.5 w-3.5" /></li>
+          <li aria-current="page" className="min-w-0 truncate font-semibold text-brand-ink">{displayName(urun.urun_adi)}</li>
+        </ol>
+      </nav>
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_440px] lg:gap-10">
         <section className="min-w-0">
           <div className="overflow-hidden rounded-lg border border-zinc-200 bg-white shadow-sm">
@@ -302,10 +327,10 @@ export default function UrunDetay() {
             <div className={detailTheme !== 'plain' ? 'product-heading relative' : ''}>
             <div className="shop-eyebrow">
               <Sprout className="h-4 w-4" />
-              {urun.markalar?.marka_adi || urun.kategoriler?.kategori_adi || 'Efsane Baharat'}
+              {displayName(urun.markalar?.marka_adi || urun.kategoriler?.kategori_adi || 'Efsane Baharat')}
             </div>
             <h1 className="mt-3 break-words text-3xl font-bold leading-tight text-zinc-950 sm:text-4xl">
-              {urun.urun_adi}
+              {displayName(urun.urun_adi)}
             </h1>
             </div>
             {urun.aciklama && (
@@ -334,11 +359,18 @@ export default function UrunDetay() {
               ) : (
                 <span className="text-3xl font-bold text-zinc-950">{secilenStok ? formatPrice(fiyat) : 'Satışa hazır seçenek yok'}</span>
               )}
+              {secilenStok && <p className="mt-2 text-xs font-semibold text-zinc-500">KDV dahil</p>}
             </div>
+            {kargoBilgisi && !isXmlCustomer && (
+              <p className="mt-3 flex items-start gap-2 rounded-lg bg-brand-soft/60 px-3 py-2 text-sm text-brand-ink">
+                <Truck className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+                <span className="min-w-0 break-words">{kargoBilgisi}</span>
+              </p>
+            )}
 
             {urun.urun_stoklari && urun.urun_stoklari.length > 0 && (
               <div className="mt-6">
-                <h2 className="text-sm font-bold text-zinc-950">Sorti seçimi</h2>
+                <h2 className="text-sm font-bold text-zinc-950">Paket / gramaj seçin</h2>
                 <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-3">
                   {urun.urun_stoklari.map((stok: any) => {
                     const stokIskontoInfo = kademeliIskontoUygula(Number(stok.fiyat || 0), grupIskontoOrani, ozelIskontoOrani)
@@ -443,12 +475,24 @@ export default function UrunDetay() {
               </div>
               <div className="flex justify-between gap-3 py-2">
                 <span className="text-zinc-500">Marka</span>
-                <span className="min-w-0 text-right font-bold text-zinc-900">{urun.markalar?.marka_adi || '-'}</span>
+                <span className="min-w-0 text-right font-bold text-zinc-900">{urun.markalar?.marka_adi ? displayName(urun.markalar.marka_adi) : '-'}</span>
               </div>
             </div>
           </div>
         </aside>
       </div>
+
+      {benzerUrunler.length > 0 && (
+        <section aria-labelledby="benzer-urunler" className="mt-10 min-w-0">
+          <div className="mb-4 flex items-end justify-between gap-3">
+            <h2 id="benzer-urunler" className="text-2xl font-semibold text-zinc-950">Benzer ürünler</h2>
+            {kategoriYolu && <Link to={kategoriYolu} className="shrink-0 text-sm font-semibold text-brand hover:underline">Tümünü gör</Link>}
+          </div>
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 lg:grid-cols-5">
+            {benzerUrunler.map(item => <UrunKart key={item.id} urun={item} imageSizes="(min-width: 1024px) 20vw, (min-width: 640px) 33vw, 50vw" />)}
+          </div>
+        </section>
+      )}
 
       <div className="mt-8">
         <UrunSoruModul urunId={urun.id} urunAdi={urun.urun_adi} />

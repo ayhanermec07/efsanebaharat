@@ -160,7 +160,6 @@ test('yönetici panelini ve mobil menü klavyesini açar', async ({ page }) => {
     ['/admin/musteriler', 'Müşteri'],
     ['/admin/kampanyalar', 'Kampanya'],
     ['/admin/sorular', 'Soru'],
-    ['/admin/canli-destek', 'Destek'],
     ['/admin/iskonto', 'İskonto'],
     ['/admin/stok-azalan', 'Azalan'],
     ['/admin/ayarlar', 'Ayar'],

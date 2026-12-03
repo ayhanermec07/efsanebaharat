@@ -19,6 +19,8 @@ import CheckoutReviewPanel from '../components/CheckoutReview'
 import type { CheckoutReview } from '../lib/commerce'
 import { canSeePrices } from '../lib/price-visibility'
 import PriceLocked from '../components/PriceLocked'
+import { displayName } from '../lib/seo-paths.mjs'
+import { estimateShipping, freeShippingLabel, useShippingInfo } from '../lib/shipping'
 
 const IN_PROGRESS_RETRIES = 5
 
@@ -143,6 +145,9 @@ export default function Sepet() {
   }, [])
   const methods = paymentSettings ? availablePaymentMethods(paymentSettings) : []
   const indirimliToplam = Math.max(0, toplamTutar - kampanyaIndirimi)
+  const shipping = useShippingInfo()
+  const tahminiKargo = estimateShipping(shipping, indirimliToplam)
+  const ucretsizKargoKalan = shipping?.freeThreshold && tahminiKargo ? Math.max(0, Math.ceil(shipping.freeThreshold - indirimliToplam)) : 0
   const sepetMesgul = bekleyenStoklar.size > 0
 
   async function handleOdemeYap() {
@@ -324,9 +329,9 @@ export default function Sepet() {
       {sepetItems.length === 0 ? (
         <div className="support-empty-cart flex min-h-[360px] flex-col items-center justify-center rounded-lg p-6 text-center sm:p-8">
           <ArtDecoration kind="pouch" />
-          <h2 className="mt-4 text-2xl font-bold text-zinc-950">Sepetin henüz boş</h2>
+          <h2 className="mt-4 text-2xl font-bold text-zinc-950">Sepetiniz henüz boş</h2>
           <p className="mt-2 max-w-sm text-sm leading-6 text-zinc-500">
-            Sofrana yakışacak lezzetleri keşfetmeye ne dersin?
+            Sofranıza yakışacak lezzetleri keşfetmeye ne dersiniz?
           </p>
           <Link to="/urunler" className="shop-btn-primary mt-6">
             Ürünleri keşfet
@@ -356,7 +361,7 @@ export default function Sepet() {
                     <div className="min-w-0">
                       <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
                         <div className="min-w-0">
-                          <h2 className="break-words text-base font-bold text-zinc-950 sm:text-lg">{item.urun_adi}</h2>
+                          <h2 className="break-words text-base font-bold text-zinc-950 sm:text-lg">{displayName(item.urun_adi)}</h2>
                           <p className="mt-1 text-sm font-semibold text-zinc-500">
                             {akilliBirimGoster(item.birim_adedi || 1, item.birim_adedi_turu || item.birim_turu)}
                           </p>
@@ -436,15 +441,27 @@ export default function Sepet() {
                     <span>-{formatPrice(kampanyaIndirimi)}</span>
                   </div>
                 )}
+                {tahminiKargo != null && (
+                  <div className="flex justify-between gap-3 text-zinc-600">
+                    <span>Kargo</span>
+                    <span className={`font-bold ${tahminiKargo === 0 ? 'text-emerald-700' : 'text-zinc-900'}`}>{tahminiKargo === 0 ? 'Ücretsiz' : formatPrice(tahminiKargo)}</span>
+                  </div>
+                )}
+                {ucretsizKargoKalan > 0 && shipping?.freeThreshold && (
+                  <p className="rounded-lg bg-brand-soft/60 px-3 py-2 text-xs leading-5 text-brand-ink">
+                    {freeShippingLabel(shipping.freeThreshold)} siparişlerde kargo ücretsiz. <strong>{formatPrice(ucretsizKargoKalan)}</strong> daha ürün ekleyin.
+                  </p>
+                )}
                 <div className="border-t border-zinc-100 pt-4">
                   <div className="flex items-end justify-between gap-3">
                     <span className="text-base font-bold text-zinc-950">Toplam</span>
-                    <span className="text-2xl font-bold text-zinc-950">{formatPrice(indirimliToplam)}</span>
+                    <span className="text-2xl font-bold text-zinc-950">{formatPrice(indirimliToplam + (tahminiKargo || 0))}</span>
                   </div>
+                  <p className="mt-1 text-right text-xs text-zinc-500">KDV dahil{tahminiKargo != null ? ', kargo dahil' : ''}</p>
                 </div>
               </div>
 
-              <div className="my-5">
+              {user && <div className="my-5">
                 <KampanyaUygula
                   sepetTutari={toplamTutar}
                   onKampanyaUygula={(kampanya, indirim) => {
@@ -452,7 +469,7 @@ export default function Sepet() {
                     setKampanyaIndirimi(indirim)
                   }}
                 />
-              </div>
+              </div>}
 
               <fieldset className="mb-4 min-w-0 space-y-3">
                 <legend className="mb-2 font-bold">Ödeme yöntemi</legend>
@@ -484,7 +501,7 @@ export default function Sepet() {
                   {loading ? (
                     <>
                       <span className="h-5 w-5 animate-spin rounded-full border-2 border-white border-t-transparent" />
-                      Isleniyor...
+                      İşleniyor...
                     </>
                   ) : (
                     <>
@@ -494,9 +511,15 @@ export default function Sepet() {
                   )}
                 </button>
               ) : (
-                <Link to="/giris?redirect=/sepet" className="shop-btn-primary w-full">
-                  Giriş yapın
-                </Link>
+                <div className="space-y-2">
+                  <Link to="/giris?redirect=/sepet" className="shop-btn-primary w-full">
+                    Giriş yap ve siparişi tamamla
+                  </Link>
+                  <Link to="/kayit" className="shop-btn-secondary w-full">
+                    Hesabınız yok mu? Üye olun
+                  </Link>
+                  <p className="text-center text-xs leading-5 text-zinc-500">Sepetiniz bu cihazda saklanır, giriş yapınca hesabınıza aktarılır.</p>
+                </div>
               )}
 
               <p className="mt-3 text-center text-xs leading-5 text-zinc-500">

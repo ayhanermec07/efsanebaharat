@@ -1,8 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
-import { AlertCircle, PackageSearch, RotateCcw, Star } from 'lucide-react'
+import { AlertCircle, PackageSearch, RotateCcw } from 'lucide-react'
 import UrunKart from '../components/UrunKart'
 import StaggeredProducts from '../components/StaggeredProducts'
-import CatalogToolbar from '../components/CatalogToolbar'
 import { useAuth } from '../contexts/AuthContext'
 import { supabase } from '../lib/supabase'
 import { fetchInBatches } from '../utils/supabaseBatch'
@@ -10,11 +9,12 @@ import { attachViewerPrices, loadViewerPrices, PRODUCT_PUBLIC_COLUMNS, STOREFRON
 import { ArtDecoration } from '../components/ArtDecoration'
 import '../components/category-artwork.css'
 
+const RAF_BOYUTU = 20
+
 export default function EnCokSatan() {
   const { musteriData } = useAuth()
   const [urunler, setUrunler] = useState<any[]>([])
   const [loading, setLoading] = useState(true)
-  const [siralama, setSiralama] = useState<'otomatik' | 'manuel'>('otomatik')
   const [loadError, setLoadError] = useState(false)
 
   const fetchProductDetails = useCallback(async (
@@ -71,11 +71,10 @@ export default function EnCokSatan() {
       }
     })
 
-    if (satisSayilari) {
-      list.sort((a, b) => (b.satis_sayisi || 0) - (a.satis_sayisi || 0))
-    }
-
-    setUrunler(list)
+    // Gelen kimlik sırası korunur; satılabilir seçeneği olmayan ürün rafa konmaz.
+    const sira = new Map(urunIds.map((id, index) => [id, index]))
+    list.sort((a, b) => (sira.get(a.id) ?? 0) - (sira.get(b.id) ?? 0))
+    setUrunler(list.filter(urun => urun.urun_stoklari.some((s: any) => Number(s.fiyat) > 0)).slice(0, RAF_BOYUTU))
   }, [musteriData?.musteri_tipi])
 
   const loadProducts = useCallback(async () => {
@@ -83,47 +82,37 @@ export default function EnCokSatan() {
       setLoading(true)
       setLoadError(false)
 
-      if (siralama === 'manuel') {
-        const { data: onerilen, error: onerilenError } = await supabase
+      // Sıra: satış verisi → panelden seçilen ürünler → görselli aktif ürünler.
+      // Satış verisi azken raf boş/tek ürünlü görünmesin diye liste doldurulur.
+      const { data: satislar, error: satisError } = await supabase
+        .rpc('popular_product_summary', { p_limit: RAF_BOYUTU })
+      if (satisError) throw satisError
+
+      const satisSayilari: { [key: string]: number } = {}
+      satislar?.forEach((satis: any) => { satisSayilari[satis.urun_id] = Number(satis.satis_sayisi || 0) })
+      const ids: string[] = (satislar || []).map((satis: any) => satis.urun_id)
+
+      if (ids.length < RAF_BOYUTU) {
+        const { data: onerilen } = await supabase
           .from('onerilen_urunler')
           .select('urun_id, goruntuleme_sirasi')
           .eq('manuel_secim', true)
           .order('goruntuleme_sirasi', { ascending: true })
-
-        if (onerilenError) throw onerilenError
-        if (onerilen && onerilen.length > 0) {
-          await fetchProductDetails(onerilen.map(o => o.urun_id))
-        } else {
-          setUrunler([])
-        }
-      } else {
-        const { data: satislar, error: satisError } = await supabase
-          .rpc('popular_product_summary', { p_limit: 12 })
-
-        if (satisError) throw satisError
-
-        const satisSayilari: { [key: string]: number } = {}
-        satislar?.forEach(satis => {
-          satisSayilari[satis.urun_id] = Number(satis.satis_sayisi || 0)
-        })
-        const enCokSatanIds = satislar?.map(satis => satis.urun_id) || []
-
-        if (enCokSatanIds.length > 0) {
-          await fetchProductDetails(enCokSatanIds, satisSayilari)
-        } else {
-          const { data: aktifUrunler } = await supabase
-            .from('urunler')
-            .select('id')
-            .eq('aktif_durum', true)
-            .limit(12)
-
-          if (aktifUrunler && aktifUrunler.length > 0) {
-            await fetchProductDetails(aktifUrunler.map(u => u.id))
-          } else {
-            setUrunler([])
-          }
-        }
+        for (const row of onerilen || []) if (!ids.includes(row.urun_id)) ids.push(row.urun_id)
       }
+      if (ids.length < RAF_BOYUTU) {
+        const { data: aktifUrunler } = await supabase
+          .from('urunler')
+          .select('id')
+          .eq('aktif_durum', true)
+          .not('ana_gorsel_url', 'is', null)
+          .order('updated_at', { ascending: false })
+          .limit(RAF_BOYUTU * 2)
+        for (const row of aktifUrunler || []) if (ids.length < RAF_BOYUTU * 2 && !ids.includes(row.id)) ids.push(row.id)
+      }
+
+      if (ids.length > 0) await fetchProductDetails(ids, satisSayilari)
+      else setUrunler([])
     } catch (error) {
       console.error('Ürünler yüklenirken hata:', error)
       setUrunler([])
@@ -131,7 +120,7 @@ export default function EnCokSatan() {
     } finally {
       setLoading(false)
     }
-  }, [fetchProductDetails, siralama])
+  }, [fetchProductDetails])
 
   useEffect(() => {
     loadProducts()
@@ -139,35 +128,13 @@ export default function EnCokSatan() {
 
   return (
     <div className="min-w-0">
-      <CatalogToolbar>
-        <div className="flex items-center justify-between gap-3">
-          <span className="min-w-0 text-xs font-semibold sm:text-sm">En çok satanlar</span>
-          <div className="grid shrink-0 grid-cols-2 gap-1 rounded-lg bg-brand-paper p-1">
-            <button
-              type="button"
-              onClick={() => setSiralama('otomatik')}
-              className={`min-h-[40px] rounded-md px-2 text-sm sm:px-4 font-bold transition ${siralama === 'otomatik' ? 'bg-brand text-white' : 'text-brand-muted'}`}
-            >
-              Otomatik
-            </button>
-            <button
-              type="button"
-              onClick={() => setSiralama('manuel')}
-              className={`flex min-h-[40px] items-center justify-center gap-2 rounded-md px-2 text-sm sm:px-4 font-bold transition ${siralama === 'manuel' ? 'bg-brand text-white' : 'text-brand-muted'}`}
-            >
-              <Star className="h-4 w-4" />
-              Önerilen
-            </button>
-          </div>
-        </div>
-      </CatalogToolbar>
       <div className="w-full px-4 py-6 sm:px-6 sm:py-8 lg:px-8">
       <div className="bestseller-art-heading mb-6">
         <ArtDecoration kind="bestseller-left" className="bestseller-heading-art" />
         <div className="min-w-0 text-center">
           <h1 className="break-words text-2xl font-semibold sm:text-3xl">En çok satanlar</h1>
           <p className="mt-2 text-xs leading-5 text-brand-muted sm:text-sm">
-            {siralama === 'otomatik' ? 'Satış verilerine göre öne çıkan ürünler.' : 'Panelden özel seçilmiş ürünler.'}
+            Müşterilerimizin en çok tercih ettiği ve öne çıkardığımız ürünler.
           </p>
         </div>
         <ArtDecoration kind="bestseller-right" className="bestseller-heading-art" />
