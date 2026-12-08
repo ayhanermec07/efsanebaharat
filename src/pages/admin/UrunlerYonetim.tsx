@@ -172,20 +172,41 @@ export default function UrunlerYonetim() {
     if (!gonder && !confirm(`${ids.length} ürün bayi XML'inden çıkarılsın mı?`)) return
     setXmlTopluKaydediliyor(true)
     try {
-      let guncellenen = 0
+      let degisen = 0
+      let toplam = 0
       // URL uzunluğu sınırına takılmamak için parça parça gönderilir.
       for (let i = 0; i < ids.length; i += 100) {
-        const { data, error } = await supabase.from('urun_stoklari')
-          .update({ xml_export: gonder })
-          .in('urun_id', ids.slice(i, i + 100))
+        const parca = ids.slice(i, i + 100)
+        const sayim = await supabase.from('urun_stoklari')
+          .select('id', { count: 'exact', head: true })
+          .in('urun_id', parca)
           .eq('aktif_durum', true)
-          .select('id')
+        if (sayim.error) throw sayim.error
+        toplam += sayim.count || 0
+        // Yalnız durumu gerçekten değişecek satırlar güncellenir; böylece kaçının
+        // yeni eklendiği/çıkarıldığı ve kaçının zaten o durumda olduğu ayrılır.
+        let sorgu = supabase.from('urun_stoklari')
+          .update({ xml_export: gonder })
+          .in('urun_id', parca)
+          .eq('aktif_durum', true)
+        sorgu = gonder ? sorgu.or('xml_export.is.null,xml_export.eq.false') : sorgu.eq('xml_export', true)
+        const { data, error } = await sorgu.select('id')
         if (error) throw error
-        guncellenen += data?.length || 0
+        degisen += data?.length || 0
       }
-      toast.success(gonder
-        ? `${ids.length} ürün (${guncellenen} stok seçeneği) XML'e eklendi`
-        : `${ids.length} ürün (${guncellenen} stok seçeneği) XML'den çıkarıldı`)
+      const ayni = Math.max(0, toplam - degisen)
+      if (toplam === 0) {
+        toast(`Seçili ${ids.length} üründe aktif stok seçeneği yok; XML'de değişiklik yapılmadı`)
+      } else if (degisen === 0) {
+        toast(gonder
+          ? `Değişiklik yok: ${toplam} stok seçeneğinin hepsi zaten XML'deydi`
+          : `Değişiklik yok: ${toplam} stok seçeneğinin hiçbiri XML'de değildi`)
+      } else {
+        toast.success(gonder
+          ? `${degisen} stok seçeneği XML'e eklendi${ayni ? `, ${ayni} tanesi zaten XML'deydi` : ''} (${ids.length} ürün)`
+          : `${degisen} stok seçeneği XML'den çıkarıldı${ayni ? `, ${ayni} tanesi zaten XML'de değildi` : ''} (${ids.length} ürün)`,
+        { duration: 6000 })
+      }
       setSeciliUrunler(new Set())
       await loadData()
     } catch (error: unknown) {
