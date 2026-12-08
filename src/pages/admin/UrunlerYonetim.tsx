@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { publicSupabase, supabase } from '../../lib/supabase'
-import { Plus, Edit, Trash2, Save, ExternalLink, Link2, Lock } from 'lucide-react'
+import { Plus, Edit, Trash2, Save, ExternalLink, Link2, Lock, FileCode, X } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { ImageUpload } from '../../components/ImageUpload'
 import AccessibleModal from '../../components/admin/AccessibleModal'
@@ -84,6 +84,9 @@ export default function UrunlerYonetim() {
   // Perakende marjı: listede seçilen ürünler ve her ürünün uygulanan marjı.
   const [seciliUrunler, setSeciliUrunler] = useState<Set<string>>(() => new Set())
   const [urunMarjlari, setUrunMarjlari] = useState<Map<string, { marj: number; kaynak: string }>>(() => new Map())
+  // Listedeki her ürünün aktif stok satırlarından kaçı bayi XML'ine gönderiliyor.
+  const [urunXmlDurumu, setUrunXmlDurumu] = useState<Map<string, { xml: number; toplam: number }>>(() => new Map())
+  const [xmlTopluKaydediliyor, setXmlTopluKaydediliyor] = useState(false)
   const listRequest = useRef(0)
   // Hızlı art arda açılan düzenlemelerde eski ürünün yanıtı forma yazılmasın.
   const duzenlemeIstegi = useRef(0)
@@ -124,6 +127,7 @@ export default function UrunlerYonetim() {
         }))
         setUrunler(urunlerWithRelations)
         void loadMarjlar(urunRes.data.map(urun => urun.id), currentRequest)
+        void loadXmlDurumu(urunRes.data.map(urun => urun.id), currentRequest)
       }
 
       if (katRes.data) setKategoriler(katRes.data)
@@ -145,6 +149,50 @@ export default function UrunlerYonetim() {
     if (error) { console.error('Marj okuma hatası:', error); return }
     setUrunMarjlari(new Map(((data || []) as Array<{ urun_id: string; uygulanan_marj: number | string; marj_kaynagi: string }>)
       .map(row => [row.urun_id, { marj: Number(row.uygulanan_marj), kaynak: row.marj_kaynagi }])))
+  }
+
+  async function loadXmlDurumu(ids: string[], request: number) {
+    if (ids.length === 0) { setUrunXmlDurumu(new Map()); return }
+    const { data, error } = await supabase.from('urun_stoklari').select('urun_id, xml_export').in('urun_id', ids).eq('aktif_durum', true)
+    if (request !== listRequest.current) return
+    if (error) { console.error('XML durumu okuma hatası:', error); return }
+    const durum = new Map<string, { xml: number; toplam: number }>()
+    for (const row of (data || []) as Array<{ urun_id: string; xml_export: boolean | null }>) {
+      const onceki = durum.get(row.urun_id) || { xml: 0, toplam: 0 }
+      durum.set(row.urun_id, { xml: onceki.xml + (row.xml_export ? 1 : 0), toplam: onceki.toplam + 1 })
+    }
+    setUrunXmlDurumu(durum)
+  }
+
+  // Seçili ürünlerin bütün aktif stok seçenekleri bayi XML'ine eklenir ya da çıkarılır.
+  // Yetki RLS'tedir: urun_stoklari'ni yalnız yönetici güncelleyebilir.
+  async function xmlTopluAyarla(gonder: boolean) {
+    const ids = [...seciliUrunler]
+    if (ids.length === 0 || xmlTopluKaydediliyor) return
+    if (!gonder && !confirm(`${ids.length} ürün bayi XML'inden çıkarılsın mı?`)) return
+    setXmlTopluKaydediliyor(true)
+    try {
+      let guncellenen = 0
+      // URL uzunluğu sınırına takılmamak için parça parça gönderilir.
+      for (let i = 0; i < ids.length; i += 100) {
+        const { data, error } = await supabase.from('urun_stoklari')
+          .update({ xml_export: gonder })
+          .in('urun_id', ids.slice(i, i + 100))
+          .eq('aktif_durum', true)
+          .select('id')
+        if (error) throw error
+        guncellenen += data?.length || 0
+      }
+      toast.success(gonder
+        ? `${ids.length} ürün (${guncellenen} stok seçeneği) XML'e eklendi`
+        : `${ids.length} ürün (${guncellenen} stok seçeneği) XML'den çıkarıldı`)
+      setSeciliUrunler(new Set())
+      await loadData()
+    } catch (error: unknown) {
+      toast.error('XML ayarı kaydedilemedi: ' + (error instanceof Error ? error.message : 'Bilinmeyen hata'))
+    } finally {
+      setXmlTopluKaydediliyor(false)
+    }
   }
 
   function secimDegistir(id: string, secili: boolean) {
@@ -352,6 +400,24 @@ export default function UrunlerYonetim() {
         onDegisti={() => void loadData()}
       />
 
+      {seciliUrunler.size > 0 && (
+        <div className="mb-4 flex min-w-0 flex-col gap-2 rounded-lg border border-orange-200 bg-orange-50 p-3 sm:flex-row sm:flex-wrap sm:items-center">
+          <span className="text-sm font-medium text-gray-900">{seciliUrunler.size} ürün seçili</span>
+          <div className="grid grid-cols-1 gap-2 sm:flex sm:flex-wrap">
+            <button type="button" disabled={xmlTopluKaydediliyor} onClick={() => void xmlTopluAyarla(true)} className="inline-flex min-h-10 items-center justify-center gap-2 rounded-lg bg-brand px-4 text-sm text-white disabled:opacity-50">
+              <FileCode className="h-4 w-4" aria-hidden="true" /> XML&apos;e ekle
+            </button>
+            <button type="button" disabled={xmlTopluKaydediliyor} onClick={() => void xmlTopluAyarla(false)} className="inline-flex min-h-10 items-center justify-center gap-2 rounded-lg border border-red-300 bg-white px-4 text-sm text-red-700 disabled:opacity-50">
+              <X className="h-4 w-4" aria-hidden="true" /> XML&apos;den çıkar
+            </button>
+            <button type="button" disabled={xmlTopluKaydediliyor} onClick={() => setSeciliUrunler(new Set())} className="min-h-10 rounded-lg px-3 text-sm text-gray-700 underline disabled:opacity-50">
+              Seçimi temizle
+            </button>
+          </div>
+          <p className="text-xs text-gray-600 sm:basis-full">Seçili ürünlerin bütün aktif stok seçenekleri bayi XML&apos;ine eklenir veya çıkarılır. Sayfa değiştirseniz de seçim korunur.</p>
+        </div>
+      )}
+
       {loading ? (
         <div className="text-center py-12">
           <div className="inline-block w-8 h-8 border-4 border-orange-600 border-t-transparent rounded-full animate-spin" />
@@ -379,6 +445,7 @@ export default function UrunlerYonetim() {
                 <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Kategori</th>
                 <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Marka</th>
                 <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Marj</th>
+                <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">XML</th>
                 <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Durum</th>
                 <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">İşlemler</th>
               </tr>
@@ -412,6 +479,17 @@ export default function UrunlerYonetim() {
                         × {formatMarkup(urunMarjlari.get(urun.id)?.marj)} <span className="text-xs text-gray-500">({markupSourceLabel(urunMarjlari.get(urun.id)?.kaynak)})</span>
                       </span>
                     ) : '—'}
+                  </td>
+                  <td className="px-6 py-4 text-sm whitespace-nowrap">
+                    {(() => {
+                      const xml = urunXmlDurumu.get(urun.id)
+                      if (!xml || xml.xml === 0) return <span className="text-gray-400">—</span>
+                      return (
+                        <span className="rounded-full bg-blue-100 px-2 py-1 text-xs text-blue-800">
+                          XML&apos;de{xml.xml < xml.toplam ? ` (${xml.xml}/${xml.toplam})` : ''}
+                        </span>
+                      )
+                    })()}
                   </td>
                   <td className="px-6 py-4 text-sm">
                     <span className={`px-2 py-1 rounded-full text-xs ${urun.aktif_durum ? 'bg-green-100 text-green-800' : 'bg-red-100 text-red-800'}`}>
