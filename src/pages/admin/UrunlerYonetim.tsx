@@ -11,6 +11,7 @@ import { loadAdminStockPrices, PRODUCT_PUBLIC_COLUMNS } from '../../lib/stock-pr
 import PerakendeMarjPaneli from '../../components/admin/PerakendeMarjPaneli'
 import { formatMarkup, markupSourceLabel } from '../../lib/retail-markup'
 import { productPath } from '../../lib/seo-paths.mjs'
+import { SiteImage } from '../../components/SiteImage'
 
 // Formdaki stok satırı. `id` yalnızca veritabanında var olan satırlarda bulunur;
 // kayıt komutu bu kimliği koruyarak günceller, yeni satırlar yeni UUID alır.
@@ -361,7 +362,7 @@ export default function UrunlerYonetim() {
         <div className="rounded-lg bg-white p-8 text-center text-gray-600">{search ? 'Aramayla eşleşen ürün bulunmuyor' : 'Henüz ürün bulunmuyor'}</div>
       ) : (
         <div className="bg-white rounded-lg shadow-sm overflow-x-auto" role="region" tabIndex={0} aria-label="Ürün listesi, yatay kaydırılabilir">
-          <table className="w-full min-w-[720px]">
+          <table className="w-full min-w-[800px]">
             <thead className="bg-gray-50 border-b">
               <tr>
                 <th className="w-12 px-3 py-3 text-left">
@@ -373,6 +374,7 @@ export default function UrunlerYonetim() {
                     aria-label="Bu sayfadaki bütün ürünleri seç"
                   />
                 </th>
+                <th className="w-20 px-2 py-3 text-left text-xs font-medium text-gray-500 uppercase">Görsel</th>
                 <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Ürün Adı</th>
                 <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Kategori</th>
                 <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Marka</th>
@@ -391,6 +393,14 @@ export default function UrunlerYonetim() {
                       onChange={e => secimDegistir(urun.id, e.target.checked)}
                       className="h-5 w-5 rounded"
                       aria-label={`${urun.urun_adi} ürününü seç`}
+                    />
+                  </td>
+                  <td className="px-2 py-2">
+                    <SiteImage
+                      src={urun.ana_gorsel_url || (typeof urun.urun_gorselleri?.[0] === 'string' ? urun.urun_gorselleri[0] : urun.urun_gorselleri?.[0]?.gorsel_url) || ''}
+                      alt={urun.urun_adi}
+                      sizes="56px"
+                      className="h-14 w-14 shrink-0 rounded-md border border-gray-200 bg-white object-contain"
                     />
                   </td>
                   <td className="px-6 py-4 text-sm font-medium text-gray-900">{urun.urun_adi}</td>
