@@ -462,7 +462,7 @@ export default function UrunDetay() {
             {isXmlCustomer ? (
               <div className="mt-6 min-w-0">
                 {xmlOptions ? <XmlOrderFields options={xmlOptions} value={xmlFields} onChange={setXmlFields} unitCount={miktar} onError={(message) => toast.error(message)} /> : <p className="rounded-lg bg-zinc-50 p-3 text-sm text-zinc-600">{xmlOptionsError || 'Sipariş seçenekleri yükleniyor...'}</p>}
-                {xmlFields.packaging && xmlOptions && secilenStok && <p className="mt-3 text-sm text-zinc-700">Tahmini toplam: <strong>{formatPrice(fiyat * miktar + xmlOptions.packaging_fee * miktar)}</strong> <span className="text-xs text-zinc-500">(ambalaj dahil)</span></p>}
+                {xmlOptions && secilenStok && (xmlFields.packaging || Number(xmlOptions.dropshipping_fee || 0) > 0) && <p className="mt-3 text-sm text-zinc-700">Tahmini toplam: <strong>{formatPrice(fiyat * miktar + (xmlFields.packaging ? xmlOptions.packaging_fee * miktar : 0) + Number(xmlOptions.dropshipping_fee || 0))}</strong> <span className="text-xs text-zinc-500">({[xmlFields.packaging && 'ambalaj', Number(xmlOptions.dropshipping_fee || 0) > 0 && `${formatPrice(Number(xmlOptions.dropshipping_fee))} dropshipping bedeli`].filter(Boolean).join(' ve ')} dahil)</span></p>}
                 <button
                   type="button"
                   onClick={() => { void handleXmlOrder() }}

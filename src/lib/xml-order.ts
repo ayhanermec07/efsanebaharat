@@ -6,6 +6,8 @@ import { supabase } from './supabase'
 
 export interface XmlOrderOptions {
   packaging_fee: number
+  /** Her siparişe eklenen sabit dropshipping bedeli (TL). */
+  dropshipping_fee?: number
   platforms: Array<{ id: string; label: string; pdf_required: boolean }>
   carriers: Array<{ id: string; label: string }>
 }
