@@ -3,7 +3,7 @@
 // (JSON-LD) ve okunabilir içeriği olan statik HTML üretir. Ziyaretçide React uygulaması
 // açılınca bu içerik uygulamayla değiştirilir. Ayrıca sitemap.xml, llms.txt, 404.html,
 // spa.html ve eski /urun/<uuid> adresleri için nginx 301 yönlendirmelerini yazar.
-// Katalog okunamazsa sabit sayfalarla devam eder; derleme bu yüzden ASLA başarısız olmaz.
+// Yapılandırılmış mağaza kataloğu okunamazsa boş bir sürüm üretmek yerine derleme durur.
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import path from 'node:path'
@@ -25,17 +25,16 @@ function loadTs(file) {
   return mod.exports
 }
 
+const { offerAvailability, publicProductOffer, publicProductDescription, productSnippet } = loadTs('src/lib/product-offer.ts')
+const { PUBLIC_PRICES_ENABLED } = loadTs('src/lib/price-visibility.ts')
+
 export const esc = (value) => String(value ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
 const jsonLd = (data) => `<script type="application/ld+json" data-prerender>${JSON.stringify(data).replace(/</g, '\\u003c')}</script>`
 const money = (value) => `₺${Number(value).toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
-const clip = (text, max = 160) => {
-  const t = String(text ?? '').replace(/\s+/g, ' ').trim()
-  return t.length > max ? `${t.slice(0, max - 3).trimEnd()}...` : t
-}
 
 export function unitLabel(stock) {
   const amount = Number(stock.birim_adedi) || 1
-  const unit = String(stock.birim_turu || '').toLowerCase()
+  const unit = String(stock.birim_adedi_turu || stock.birim_turu || '').toLowerCase()
   if (unit === 'kg' || unit === 'kilogram') return `${amount} kg`
   if (unit === 'gr' || unit === 'gram') return amount >= 1000 && amount % 1000 === 0 ? `${amount / 1000} kg` : `${amount} gr`
   return `${amount} ${unit === 'adet' || !unit ? 'adet' : unit}`
@@ -56,15 +55,15 @@ export function productImage(product, supabaseUrl) {
   return absoluteImage(gallery[0]?.gorsel_url || product.ana_gorsel_url, supabaseUrl)
 }
 
-export function productOffers(product, url) {
-  const prices = (product.urun_stoklari || []).map((s) => Number(s.fiyat)).filter((p) => Number.isFinite(p) && p > 0)
-  if (!prices.length) return null
-  const low = Math.min(...prices)
-  const high = Math.max(...prices)
-  const base = { priceCurrency: 'TRY', availability: 'https://schema.org/InStock', itemCondition: 'https://schema.org/NewCondition', url }
-  return prices.length > 1 && high > low
-    ? { '@type': 'AggregateOffer', lowPrice: low.toFixed(2), highPrice: high.toFixed(2), offerCount: prices.length, ...base }
-    : { '@type': 'Offer', price: low.toFixed(2), ...base }
+function publicPackages(product) {
+  return (product.urun_stoklari || []).filter(stock => Number.isFinite(Number(stock.fiyat)) && Number(stock.fiyat) > 0)
+    .sort((a, b) => String(a.id ?? '').localeCompare(String(b.id ?? '')))
+}
+
+export function productOffers(product, url, available) {
+  const selected = publicPackages(product)[0]
+  if (!selected || !PUBLIC_PRICES_ENABLED) return undefined
+  return publicProductOffer(Number(selected.fiyat), url, offerAvailability(selected, available))
 }
 
 function breadcrumbLd(items) {
@@ -139,6 +138,7 @@ export async function fetchCatalog({ supabaseUrl, anonKey, fetchImpl = fetch }) 
   let categories = []
   let brands = []
   let cursor = null
+  const cursors = new Set()
   for (let page = 0; page < MAX_PAGES; page++) {
     const query = new URLSearchParams({ limit: String(PAGE_LIMIT), sirala: 'ad' })
     if (page === 0) query.set('meta', '1')
@@ -149,30 +149,54 @@ export async function fetchCatalog({ supabaseUrl, anonKey, fetchImpl = fetch }) 
     if (!response.ok) throw new Error(`public-catalog ${response.status}`)
     const json = await response.json()
     const body = json?.data ?? json
+    if (!Array.isArray(body?.urunler) || (page === 0 && !Array.isArray(body.kategoriler))) {
+      throw new Error('public-catalog beklenen katalog verisini dönmedi')
+    }
     if (page === 0) { categories = body.kategoriler || []; brands = body.markalar || [] }
     for (const p of body.urunler || []) if (p?.id) products.push(p)
     cursor = body.sonrakiImlec
     if (!cursor) break
+    if (cursors.has(cursor) || page === MAX_PAGES - 1) throw new Error('public-catalog sayfalaması tamamlanamadı')
+    cursors.add(cursor)
   }
   const unique = [...new Map(products.map((p) => [p.id, p])).values()]
   return { products: unique, categories, brands }
 }
 
-async function fetchLegal({ supabaseUrl, anonKey, fetchImpl = fetch }) {
+async function fetchCommerce({ supabaseUrl, anonKey, fetchImpl = fetch }) {
   try {
-    const response = await fetchImpl(`${supabaseUrl}/rest/v1/commerce_configuration?select=documents&id=eq.true`, {
+    const response = await fetchImpl(`${supabaseUrl}/rest/v1/commerce_configuration?select=documents,shipping_mode,shipping_fee,free_shipping_threshold&id=eq.true`, {
       headers: { apikey: anonKey, Authorization: `Bearer ${anonKey}` }, signal: AbortSignal.timeout(20000),
     })
     if (!response.ok) return {}
     const rows = await response.json()
-    return rows?.[0]?.documents || {}
+    return rows?.[0] || {}
   } catch {
     return {}
   }
 }
 
-export function buildSite({ template, products, categories, brands, legalTexts = {}, supabaseUrl = '', today = new Date().toISOString().slice(0, 10) }) {
+async function fetchProductSeoRows({ supabaseUrl, anonKey }, ids, route) {
+  const rows = []
+  for (let i = 0; i < ids.length; i += 100) {
+    try {
+      const path = route(ids.slice(i, i + 100).join(','))
+      const response = await fetch(`${supabaseUrl}/rest/v1/${path}`, {
+        headers: { apikey: anonKey }, signal: AbortSignal.timeout(5000),
+      })
+      if (!response.ok) throw new Error(`HTTP ${response.status}`)
+      rows.push(...await response.json())
+    } catch {
+      console.warn('[prerender] Ürün SEO verisi okunamadı, doğrulanamayan alanlar atlanıyor.')
+      break
+    }
+  }
+  return rows
+}
+
+export function buildSite({ template, products, categories, brands, availability = new Map(), commerce = {}, legalTexts = commerce.documents || {}, supabaseUrl = '' }) {
   const seo = loadTs('src/lib/seo.ts')
+  const { merchantPolicy, publishedLegalText } = loadTs('src/lib/legal-documents.ts')
   const { businessInfo } = loadTs('src/lib/business-info.ts')
   const catPaths = categoryPathMap(categories)
   const paths = { product: (p) => productPath(p), category: (id) => catPaths.get(id) || '/urunler' }
@@ -180,18 +204,7 @@ export function buildSite({ template, products, categories, brands, legalTexts =
   const sitemap = []
   const redirects = []
 
-  const store = {
-    '@context': 'https://schema.org', '@type': 'WholesaleStore', '@id': `${SITE}/#store`,
-    name: 'Efsane Baharat', url: `${SITE}/`, logo: `${SITE}/icon-512.png`, image: `${SITE}/icon-512.png`,
-    description: seo.publicPages['/'].description,
-    telephone: '+905320542520',
-    address: { '@type': 'PostalAddress', streetAddress: 'Muratpaşa Mh. 561 Sk. Özmert Apt. No: 39/B', addressLocality: 'Muratpaşa', addressRegion: 'Antalya', addressCountry: 'TR' },
-    areaServed: 'TR', priceRange: '₺₺', currenciesAccepted: 'TRY', paymentAccepted: 'Kredi kartı, Banka kartı, Havale/EFT',
-  }
-  const website = {
-    '@context': 'https://schema.org', '@type': 'WebSite', '@id': `${SITE}/#website`, name: 'Efsane Baharat', url: `${SITE}/`, inLanguage: 'tr-TR',
-    potentialAction: { '@type': 'SearchAction', target: `${SITE}/urunler?q={search_term_string}`, 'query-input': 'required name=search_term_string' },
-  }
+  const storefrontLd = (route) => seo.storefrontStructuredData(route, SITE, businessInfo)
 
   const roots = categories.filter((c) => !c.ust_kategori_id || !categories.some((x) => x.id === c.ust_kategori_id))
     .sort((a, b) => (a.sira_no ?? 0) - (b.sira_no ?? 0) || a.kategori_adi.localeCompare(b.kategori_adi, 'tr'))
@@ -200,8 +213,8 @@ export function buildSite({ template, products, categories, brands, legalTexts =
   // Ana sayfa
   const home = seo.publicPages['/']
   files.set('index.html', renderPage(template, {
-    title: home.title, description: home.description, canonical: `${SITE}/`, ld: [store, website],
-    body: `<h1>Efsane Baharat — Antalya baharat ve doğal ürün toptancısı</h1>
+    title: home.title, description: home.description, canonical: `${SITE}/`, ld: storefrontLd('/'),
+    body: `<h1>${esc(seo.STORE_HEADING)}</h1>
 <p>Efsane Baharat, Antalya Muratpaşa merkezli bir baharat ve doğal ürün toptancısıdır. Aktarlara, marketlere ve restoranlara toptan satış yapar; aynı ürünleri online mağazamızdan perakende olarak da satın alabilirsiniz. Baharatlar, kuru otlar, bitki çayları, tohumlar, doğal yağlar, sirkeler ve kişisel bakım ürünleri ürün yelpazemizdedir. Siparişler Türkiye'nin her yerine kargoyla gönderilir; kredi kartı, banka kartı ve havale/EFT ile ödeme yapılabilir.</p>
 <p>Perakende müşterilerin yanında bayi ve toptan alıcılara da hizmet veriyoruz: onaylı bayiler toptan fiyatları görür ve bayi XML ürün akışını kullanabilir. Bilgi için <a href="/bize-ulasin">iletişim sayfamızdan</a> yazabilirsiniz.</p>
 <h2>Kategoriler</h2>${categoryLinks(roots)}
@@ -214,7 +227,7 @@ export function buildSite({ template, products, categories, brands, legalTexts =
   const all = seo.publicPages['/urunler']
   files.set('urunler/index.html', renderPage(template, {
     title: all.title, description: all.description, canonical: `${SITE}/urunler`,
-    ld: [breadcrumbLd([{ name: 'Ana sayfa', url: `${SITE}/` }, { name: 'Ürünler', url: `${SITE}/urunler` }])],
+    ld: storefrontLd('/urunler'),
     body: `${nav([{ name: 'Ana sayfa', path: '/' }, { name: 'Ürünler', path: '/urunler' }])}<h1>Tüm ürünler</h1><p>${esc(all.description)}</p><h2>Kategoriler</h2>${categoryLinks(roots)}<h2>Ürün listesi (${products.length})</h2>${productListHtml(products, paths)}`,
   }))
   sitemap.push({ loc: `${SITE}/urunler`, priority: '0.9' })
@@ -225,7 +238,7 @@ export function buildSite({ template, products, categories, brands, legalTexts =
     const body = p === '/bize-ulasin'
       ? `<h1>İletişim</h1><p>${esc(page.description)}</p><p>Adres: ${esc(businessInfo.address)}</p><p>Telefon: <a href="${esc(businessInfo.phoneHref)}">${esc(businessInfo.phone)}</a> · WhatsApp: <a href="https://wa.me/905469542520">0546 954 25 20</a></p>`
       : `<h1>${esc(page.title.split(' | ')[0])}</h1><p>${esc(page.description)}</p><p><a href="/urunler">Tüm ürünler</a></p>`
-    files.set(`${p.slice(1)}/index.html`, renderPage(template, { title: page.title, description: page.description, canonical: `${SITE}${p}`, ld: p === '/bize-ulasin' ? [store] : [], body }))
+    files.set(`${p.slice(1)}/index.html`, renderPage(template, { title: page.title, description: page.description, canonical: `${SITE}${p}`, ld: storefrontLd(p), body }))
     sitemap.push({ loc: `${SITE}${p}`, priority: '0.6' })
   }
 
@@ -237,7 +250,8 @@ export function buildSite({ template, products, categories, brands, legalTexts =
     const list = products.filter((p) => p.kategori_id && ids.has(p.kategori_id))
     const children = categories.filter((c) => c.ust_kategori_id === category.id)
     const title = seo.categoryTitle(category.kategori_adi)
-    const description = seo.categoryDescription(category.kategori_adi, category.aciklama)
+    const about = seo.categoryAbout(category.kategori_adi, category.aciklama)
+    const description = seo.categoryDescription(category.kategori_adi, about)
     const crumbs = [{ name: 'Ana sayfa', path: '/' }, ...trail.map((c) => ({ name: c.kategori_adi, path: paths.category(c.id) }))]
     files.set(`${paths.category(category.id).slice(1)}/index.html`, renderPage(template, {
       title, description, canonical: url,
@@ -247,7 +261,7 @@ export function buildSite({ template, products, categories, brands, legalTexts =
           mainEntity: { '@type': 'ItemList', numberOfItems: list.length,
             itemListElement: list.slice(0, 100).map((p, i) => ({ '@type': 'ListItem', position: i + 1, url: `${SITE}${paths.product(p)}`, name: displayName(p.urun_adi) })) } },
       ],
-      body: `${nav(crumbs)}<h1>${esc(category.kategori_adi)}</h1><p>${esc(category.aciklama?.trim() || description)}</p>${children.length ? `<h2>Alt kategoriler</h2>${categoryLinks(children)}` : ''}<h2>${esc(category.kategori_adi)} ürünleri (${list.length})</h2>${list.length ? productListHtml(list, paths) : '<p>Bu kategoride şu an satışta ürün yok.</p>'}`,
+      body: `${nav(crumbs)}<h1>${esc(category.kategori_adi)}</h1><p>${esc(about || description)}</p>${children.length ? `<h2>Alt kategoriler</h2>${categoryLinks(children)}` : ''}<h2>${esc(category.kategori_adi)} ürünleri (${list.length})</h2>${list.length ? productListHtml(list, paths) : '<p>Bu kategoride şu an satışta ürün yok.</p>'}`,
     }))
     sitemap.push({ loc: url, priority: trail.length > 1 ? '0.7' : '0.8' })
   }
@@ -263,25 +277,29 @@ export function buildSite({ template, products, categories, brands, legalTexts =
     const category = p.kategori_id ? categories.find((c) => c.id === p.kategori_id) : null
     const trail = category ? categoryTrail(categories, category.id) : []
     const crumbs = [{ name: 'Ana sayfa', path: '/' }, ...trail.map((c) => ({ name: c.kategori_adi, path: paths.category(c.id) })), { name, path: pathName }]
-    const own = String(p.aciklama || '').replace(/\s+/g, ' ').trim()
-    const description = own ? clip(own) : `${name}${brand ? ` (${brand})` : ''} Efsane Baharat'ta. Güvenli ödeme ve hızlı kargo ile sipariş verin.`
-    const offers = productOffers(p, url)
+    const own = publicProductDescription(p.aciklama, brand)
+    const description = productSnippet(name, own, brand)
+    const variants = publicPackages(p)
+    const selected = variants[0]
+    const offers = productOffers(p, url, availability.get(selected?.id))
     const productLd = { '@context': 'https://schema.org', '@type': 'Product', name, description, url }
     if (image) productLd.image = [image]
     if (brand) productLd.brand = { '@type': 'Brand', name: brand }
     if (category) productLd.category = trail.map((c) => c.kategori_adi).join(' > ')
     if (p.urun_kodu) productLd.sku = String(p.urun_kodu)
+    if (selected && String(selected.birim_adedi_turu || selected.birim_turu).toLowerCase() !== 'adet') productLd.size = unitLabel(selected)
     if (offers) productLd.offers = offers
-    const variants = (p.urun_stoklari || []).filter((s) => Number(s.fiyat) > 0)
     files.set(`${pathName.slice(1)}/index.html`, renderPage(template, {
       title: `${name} | Efsane Baharat`, description, canonical: url, image, type: 'product',
       ld: [productLd, breadcrumbLd(crumbs.map((c) => ({ name: c.name, url: `${SITE}${c.path}` })))],
       body: `${nav(crumbs)}<h1>${esc(name)}</h1>${image ? `<img src="${esc(image)}" alt="${esc(name)}" width="480" height="480" style="max-width:100%;height:auto" />` : ''}
 ${brand ? `<p>Marka: ${esc(brand)}</p>` : ''}${category ? `<p>Kategori: <a href="${esc(paths.category(category.id))}">${esc(category.kategori_adi)}</a></p>` : ''}
 ${variants.length ? `<h2>Seçenekler ve fiyatlar</h2><ul>${variants.map((s) => `<li>${esc(unitLabel(s))}: ${esc(money(s.fiyat))}</li>`).join('')}</ul><p>Fiyatlara KDV dahildir. Bayiler toptan fiyatları giriş yaptıktan sonra görür.</p>` : '<p>Bu ürün şu an satışta değil.</p>'}
+${offers?.availability === 'https://schema.org/OutOfStock' ? '<p>Seçili paket için yeterli stok yok.</p>' : ''}
 ${own ? `<h2>Ürün açıklaması</h2><p>${esc(own)}</p>` : ''}`,
     }))
-    redirects.push([`/urun/${p.id}`, pathName])
+    if (pathName !== `/urun/${p.id}`) redirects.push([`/urun/${p.id}`, pathName])
+    if (p.id === '1c114f0b-0f74-45cf-9eac-fd3d3066d280') redirects.push(['/product/cubuk-tarcin/', pathName])
     sitemap.push({ loc: url, priority: '0.6', image })
   }
 
@@ -291,7 +309,8 @@ ${own ? `<h2>Ürün açıklaması</h2><p>${esc(own)}</p>` : ''}`,
     const text = String(legalTexts[key] || '').trim()
     const description = seo.legalDescription(label)
     const paragraphs = text ? text.split(/\n{2,}/).map((t) => `<p>${esc(t.trim()).replace(/\n/g, '<br />')}</p>`).join('') : `<p>${esc(description)}</p>`
-    files.set(`${key}/index.html`, renderPage(template, { title: `${label} | Efsane Baharat`, description, canonical: `${SITE}${route}`, body: `<h1>${esc(label)}</h1>${paragraphs}` }))
+    const policy = publishedLegalText(text) && merchantPolicy(route, commerce, SITE)
+    files.set(`${key}/index.html`, renderPage(template, { title: `${label} | Efsane Baharat`, description, canonical: `${SITE}${route}`, ld: policy ? [policy] : [], body: `<h1>${esc(label)}</h1>${paragraphs}` }))
     sitemap.push({ loc: `${SITE}${route}`, priority: '0.3' })
   }
 
@@ -302,15 +321,15 @@ ${own ? `<h2>Ürün açıklaması</h2><p>${esc(own)}</p>` : ''}`,
     body: '<h1>Sayfa bulunamadı</h1><p><a href="/">Ana sayfaya dön</a> · <a href="/urunler">Tüm ürünler</a></p>',
   }))
 
-  files.set('sitemap.xml', buildSitemapXml(sitemap, today))
+  files.set('sitemap.xml', buildSitemapXml(sitemap))
   files.set('llms.txt', buildLlmsTxt({ products, categories, roots, paths, businessInfo, seo }))
   return { files, redirects }
 }
 
-export function buildSitemapXml(entries, today) {
+export function buildSitemapXml(entries) {
   const seen = new Set()
   const body = entries.filter((e) => !seen.has(e.loc) && seen.add(e.loc)).map((e) =>
-    `  <url><loc>${esc(e.loc)}</loc><lastmod>${today}</lastmod><priority>${e.priority}</priority>${e.image ? `<image:image><image:loc>${esc(e.image)}</image:loc></image:image>` : ''}</url>`).join('\n')
+    `  <url><loc>${esc(e.loc)}</loc>${e.image ? `<image:image><image:loc>${esc(e.image)}</image:loc></image:image>` : ''}</url>`).join('\n')
   return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">\n${body}\n</urlset>\n`
 }
 
@@ -354,18 +373,19 @@ async function main() {
   const supabaseUrl = process.env.VITE_SUPABASE_URL || ''
   const anonKey = process.env.VITE_SUPABASE_ANON_KEY || ''
   let catalog = { products: [], categories: [], brands: [] }
-  let legalTexts = {}
+  let commerce = {}
   if (supabaseUrl && anonKey) {
-    try {
-      catalog = await fetchCatalog({ supabaseUrl, anonKey })
-    } catch (error) {
-      console.warn(`[prerender] Katalog alınamadı, yalnız sabit sayfalar yazılıyor: ${error.message}`)
-    }
-    legalTexts = await fetchLegal({ supabaseUrl, anonKey })
+    catalog = await fetchCatalog({ supabaseUrl, anonKey })
+    if (!catalog.products.length || !catalog.categories.length) throw new Error('[prerender] Üretim kataloğu boş.')
+    commerce = await fetchCommerce({ supabaseUrl, anonKey })
   } else {
     console.warn('[prerender] Supabase ayarı yok, yalnız sabit sayfalar yazılıyor.')
   }
-  const { files, redirects } = buildSite({ template, ...catalog, legalTexts, supabaseUrl })
+  const lookup = { supabaseUrl, anonKey }
+  const availabilityRows = await fetchProductSeoRows(lookup, catalog.products.flatMap(p => publicPackages(p).map(s => s.id)),
+    ids => `rpc/stock_availability?p_stok_ids={${ids}}`)
+  const availability = new Map(availabilityRows.map(row => [row.stok_id, row]))
+  const { files, redirects } = buildSite({ template, ...catalog, availability, commerce, supabaseUrl })
   for (const [file, content] of files) {
     const target = path.join(dist, file)
     mkdirSync(path.dirname(target), { recursive: true })

@@ -1,6 +1,7 @@
 import { useEffect } from 'react'
 import { useLocation } from 'react-router-dom'
-import { seoForPath } from '../lib/seo'
+import { seoForPath, storefrontStructuredData } from '../lib/seo'
+import { businessInfo } from '../lib/business-info'
 
 function meta(key: 'name' | 'property', value: string, content: string) {
   let element = document.head.querySelector<HTMLMetaElement>(`meta[${key}="${value}"]`)
@@ -38,5 +39,8 @@ export default function SeoManager() {
     }
   }, [pathname])
 
-  return null
+  const path = pathname === '/' ? '/' : pathname.replace(/\/+$/, '')
+  return storefrontStructuredData(path, window.location.origin, businessInfo).map(data => (
+    <script key={data['@type']} type="application/ld+json">{JSON.stringify(data)}</script>
+  ))
 }

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import test from 'node:test'
-import { buildRedirectsConf, buildSite, fetchCatalog, unitLabel } from '../scripts/prerender.mjs'
+import { buildRedirectsConf, buildSite, buildSitemapXml, fetchCatalog, productOffers, unitLabel } from '../scripts/prerender.mjs'
 
 const template = '<!doctype html><html lang="tr"><head><meta charset="UTF-8" />\n<meta name="description" content="eski" />\n<title>Efsane Baharat</title></head><body><div id="root"></div><script type="module" src="/assets/app.js"></script></body></html>'
 const categories = [
@@ -10,6 +10,19 @@ const categories = [
 ]
 const P1 = 'b5078a3b-df6f-4084-85b9-bf6b103a000c'
 const P2 = '96c4c706-45aa-4559-af22-11a68e745870'
+
+test('ürün teklifi seçilen paketin fiyatını ve asgari miktara yetecek stoku kullanır', () => {
+  const url = 'https://www.efsanebaharat.com/urun/test'
+  const stock = { fiyat: 1190, birim_turu: 'kg', birim_adedi: 1, min_siparis_miktari: 2 }
+  const product = { urun_stoklari: [stock, { fiyat: 125, birim_turu: 'gr', birim_adedi: 100 }] }
+  const availability = { stok_birimi: 'gr', musait_miktar: 1999 }
+  const offer = productOffers(product, url, availability)
+  assert.equal(offer.price, '1190.00')
+  assert.equal(offer.availability, 'https://schema.org/OutOfStock')
+  assert.equal(productOffers(product, url, { ...availability, musait_miktar: 2000 }).availability, 'https://schema.org/InStock')
+  assert.equal(productOffers(product, url, { ...availability, musait_miktar: 0 }).availability, 'https://schema.org/OutOfStock')
+  assert.equal(productOffers(product, url).availability, undefined)
+})
 const products = [
   { id: P1, urun_adi: 'Civan Perçemi Çayı <60 gr>', aciklama: 'Doğal bitki çayı.', kategori_id: 'c2', urun_kodu: 'CP60', markalar: { marka_adi: 'DR FLOYA' },
     ana_gorsel_url: 'https://images.efsanebaharat.com/a.jpg', urun_gorselleri: [], urun_stoklari: [{ fiyat: 150, birim_turu: 'adet', birim_adedi: 1 }] },
@@ -19,6 +32,40 @@ const products = [
 const site = buildSite({ template, products, categories, brands: [], legalTexts: { kvkk: 'Birinci paragraf.\n\nİkinci paragraf.' }, today: '2026-12-01' })
 const page = (file) => site.files.get(file)
 const ld = (html) => [...html.matchAll(/<script type="application\/ld\+json" data-prerender>(.*?)<\/script>/g)].map(m => JSON.parse(m[1]))
+
+test('sitemap derleme tarihini sayfalara yazmaz', () => {
+  const sitemap = buildSitemapXml([{ loc: 'https://www.efsanebaharat.com/urunler' }], '2026-12-08')
+  assert.doesNotMatch(sitemap, /lastmod|priority/)
+})
+
+test('katalog barkodu doğrulanmış GTIN gibi yayınlanmaz', () => {
+  const files = buildSite({ template, products, categories, brands: [], barcodes: new Map([[P1, '8680050691247']]) }).files
+  assert.equal(ld(files.get(`urun/civan-percemi-cayi-60-gr-${P1}/index.html`))[0].gtin, undefined)
+})
+
+test('perakende politikaları yalnız yayımlanmış politika sayfasında, checkout eşiğiyle üretilir', () => {
+  const text = 'Müşterilere yayımlanan perakende satış koşulları. '.repeat(4)
+  const files = buildSite({ template, products, categories, brands: [],
+    legalTexts: { 'teslimat-kargo': text, 'iade-iptal-cayma': text },
+    commerce: { shipping_mode: 'flat', shipping_fee: 150, free_shipping_threshold: 750.01 }
+  }).files
+  const [shipping] = ld(files.get('teslimat-kargo/index.html'))
+  const rates = shipping.hasShippingService.shippingConditions
+  assert.deepEqual(rates.map(r => [r.orderValue.minValue, r.orderValue.maxValue, r.shippingRate.value]), [[0, 750, 150], [750.01, undefined, 0]])
+  assert.ok(rates.every(r => r.shippingDestination.addressCountry === 'TR' && r.shippingRate.currency === 'TRY'))
+  const [returns] = ld(files.get('iade-iptal-cayma/index.html'))
+  assert.equal(returns.hasMerchantReturnPolicy.merchantReturnLink, 'https://www.efsanebaharat.com/iade-iptal-cayma')
+  assert.equal(ld(page('teslimat-kargo/index.html')).length, 0)
+  assert.equal(ld(files.get('b2b-satis-kosullari/index.html')).length, 0)
+})
+
+test('eski Çubuk Tarçın adresi yalnız güncel katalogda aynı ürün varsa doğrudan yönlenir', () => {
+  const id = '1c114f0b-0f74-45cf-9eac-fd3d3066d280'
+  const from = '/product/cubuk-tarcin/'
+  const { redirects } = buildSite({ template, products: [{ id, urun_adi: 'Çubuk Tarçın' }], categories, brands: [] })
+  assert.equal(new Map(redirects).get(from), `/urun/cubuk-tarcin-${id}`)
+  assert.equal(new Map(site.redirects).has(from), false)
+})
 
 test('ürün sayfası okunabilir adres, kendi başlığı, kanonik adres ve Google ürün verisi taşır', () => {
   const html = page(`urun/civan-percemi-cayi-60-gr-${P1}/index.html`)
@@ -39,12 +86,13 @@ test('ürün sayfası okunabilir adres, kendi başlığı, kanonik adres ve Goog
   assert.ok(!html.includes('<60 gr>'), 'HTML kaçışı yapılır')
 })
 
-test('çok seçenekli ürün fiyat aralığı ve birimleri gösterir', () => {
+test('çok seçenekli ürün ilk paketin teklifini ve tüm paket birimlerini gösterir', () => {
   const html = page(`urun/kekik-${P2}/index.html`)
   const [product] = ld(html)
-  assert.equal(product.offers['@type'], 'AggregateOffer')
-  assert.equal(product.offers.lowPrice, '125.00')
-  assert.equal(product.offers.highPrice, '1190.00')
+  assert.equal(product.offers['@type'], 'Offer')
+  assert.equal(product.offers.price, '1190.00')
+  assert.equal(product.offers.availability, undefined)
+  assert.equal(product.size, '1 kg')
   assert.match(html, /1 kg: ₺1\.190,00/)
   assert.equal(unitLabel({ birim_turu: 'gr', birim_adedi: 1000 }), '1 kg')
 })
@@ -85,7 +133,7 @@ test('sitemap, llms.txt ve eski adres yönlendirmeleri', () => {
   assert.ok(conf.includes(`location = /urun/${P2} { return 301 /urun/kekik-${P2}$is_args$args; }`))
 })
 
-test('katalog okunamazsa sabit sayfalarla devam edilir; sayfalama tüm ürünleri toplar', async () => {
+test('katalog verilmeden sabit sayfalar test edilebilir; sayfalama tüm ürünleri toplar', async () => {
   const empty = buildSite({ template, products: [], categories: [], brands: [] })
   assert.ok(empty.files.get('index.html') && empty.files.get('sitemap.xml') && empty.files.get('404.html'))
   let call = 0
@@ -101,6 +149,15 @@ test('katalog okunamazsa sabit sayfalarla devam edilir; sayfalama tüm ürünler
   assert.equal(call, 2)
   assert.deepEqual(catalog.products.map(p => p.id), ['a', 'b'])
   assert.equal(catalog.categories.length, 2)
+})
+
+test('bozuk veri veya döngü kısmi üretim kataloğu olarak kabul edilmez', async () => {
+  const options = { supabaseUrl: 'https://db.invalid', anonKey: 'k' }
+  await assert.rejects(fetchCatalog({ ...options, fetchImpl: async () => Response.json({ data: {} }) }), /beklenen katalog/)
+  await assert.rejects(fetchCatalog({
+    ...options,
+    fetchImpl: async () => Response.json({ data: { kategoriler: categories, urunler: products, sonrakiImlec: 'aynı' } })
+  }), /sayfalaması tamamlanamadı/)
 })
 
 test('Docker derlemesi ön-üretimi ve yönlendirme dosyasını içerir; nginx bilinmeyen adrese 404 döner', () => {

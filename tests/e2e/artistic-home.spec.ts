@@ -57,7 +57,7 @@ test('real intro video advances and fades to a botanical banner after five secon
     })
     observer.observe(element, { attributes: true, attributeFilter: ['class'] })
   })
-  await expect(page.getByRole('heading', { name: 'Efsane lezzetler her zaman yanınızda' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Baharat, bitki çayı ve aktar ürünleri', level: 1 })).toBeVisible()
   if (page.viewportSize()!.width === 768) {
     const caption = (await page.locator('.home-intro-copy p').boundingBox())!
     const skip = (await page.getByRole('button', {name:'Atla'}).boundingBox())!
@@ -75,7 +75,7 @@ test('real intro video advances and fades to a botanical banner after five secon
   await page.screenshot({ path: testInfo.outputPath('home-botanical.png') })
   await page.mouse.move(0, 0)
   await expect(page.getByRole('group', { name: /2 \/ 2: Fixture indirimi/ })).toBeVisible({ timeout: 9000 })
-  await expect(page.getByRole('group', { name: /1 \/ 2: Sofranıza her zaman lezzet/ })).toBeVisible({ timeout: 9000 })
+  await expect(page.getByRole('group', { name: /1 \/ 2: Baharat, bitki çayı ve aktar ürünleri/ })).toBeVisible({ timeout: 9000 })
   await noOverflow(page)
 })
 

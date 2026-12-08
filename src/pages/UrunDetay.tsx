@@ -6,7 +6,7 @@ import UrunSoruModul from '../components/UrunSoruModul'
 import { useAuth } from '../contexts/AuthContext'
 import { useSepet } from '../contexts/SepetContext'
 import { formatPrice } from '../lib/currency'
-import { supabase } from '../lib/supabase'
+import { publicSupabase, supabase } from '../lib/supabase'
 import { akilliBirimGoster } from '../utils/birimDonusturucu'
 import { getImageUrl } from '../utils/imageUtils'
 import { kademeliIskontoUygula } from '../utils/iskonto'
@@ -17,6 +17,8 @@ import { resolveCategoryTheme } from '../lib/category-artwork'
 import { loadPublicCatalog, type CatalogCategory, type CatalogProduct } from '../lib/catalog'
 import UrunKart from '../components/UrunKart'
 import { applyProductSeo, clearProductSeo } from '../lib/productSeo'
+import { offerAvailability, publicProductDescription, type StockAvailability } from '../lib/product-offer'
+import { markMissingPage } from '../lib/seo'
 import { canSeePrices, PUBLIC_PRICES_ENABLED } from '../lib/price-visibility'
 import PriceLocked from '../components/PriceLocked'
 import { categoryPathMap, displayName, productIdFromParam, productPath } from '../lib/seo-paths.mjs'
@@ -37,6 +39,7 @@ export default function UrunDetay() {
   const kargoBilgisi = shippingSummary(useShippingInfo())
   const [urun, setUrun] = useState<any>(null)
   const [secilenStok, setSecilenStok] = useState<any>(null)
+  const [publicAvailability, setPublicAvailability] = useState<StockAvailability | null>(null)
   const [miktar, setMiktar] = useState(1)
   const [secilenGorsel, setSecilenGorsel] = useState(0)
   const [eklendi, setEklendi] = useState(false)
@@ -105,10 +108,11 @@ export default function UrunDetay() {
 
     const musteriTipi = musteriData?.musteri_tipi || 'musteri'
 
+    const priceClient = user ? supabase : publicSupabase
     const results = await Promise.all([
       supabase.from('urun_gorselleri').select('*').eq('urun_id', data.id).order('sira_no'),
       supabase.from('urun_stoklari').select(STOREFRONT_STOCK_COLUMNS).eq('urun_id', data.id).eq('aktif_durum', true),
-      loadViewerPrices(supabase, [data.id]).then((rows) => ({ data: rows, error: null }), (error) => ({ data: null, error })),
+      loadViewerPrices(priceClient, [data.id]).then((rows) => ({ data: rows, error: null }), (error) => ({ data: null, error })),
       data.kategori_id ? supabase.from('kategoriler').select('*').eq('id', data.kategori_id).maybeSingle() : Promise.resolve({ data: null, error: null }),
       data.marka_id ? supabase.from('markalar').select('*').eq('id', data.marka_id).maybeSingle() : Promise.resolve({ data: null, error: null })
     ])
@@ -127,9 +131,11 @@ export default function UrunDetay() {
     )
     // XML müşterisine aynı birimin hem genel hem XML satırı görünmesin; sunucu XML satırını fiyatlar.
     const filtreliStoklar = musteriTipi === 'xml_musteri' ? preferXmlStocks(uygunStoklar) : uygunStoklar
+    if (priceClient === publicSupabase) filtreliStoklar.sort((a, b) => a.id.localeCompare(b.id))
 
     setUrun({
       ...data,
+      publicOffer: priceClient === publicSupabase,
       urun_gorselleri: gorseller || [],
       urun_stoklari: filtreliStoklar,
       kategoriler: kategori,
@@ -141,18 +147,34 @@ export default function UrunDetay() {
       setMiktar(filtreliStoklar[0].min_siparis_miktari || 1)
     }
     setLoading(false)
-  }, [id, musteriData?.musteri_tipi])
+  }, [id, musteriData?.musteri_tipi, user])
 
   useEffect(() => {
-    if (id) {
-      loadUrun()
-    }
-  }, [id, loadUrun])
+    loadUrun()
+  }, [loadUrun])
+
+  useEffect(() => {
+    if (!id || loadState === 'not-found') markMissingPage()
+  }, [id, loadState, location.pathname])
+
+  const publicStockId: string | undefined = urun?.publicOffer && secilenStok ? secilenStok.id : undefined
+  useEffect(() => {
+    if (!publicStockId) return
+    let active = true
+    void Promise.resolve(publicSupabase.rpc('stock_availability', { p_stok_ids: [publicStockId] }, { get: true }))
+      .then(({ data, error }) => {
+        if (active) setPublicAvailability(error ? null : data?.[0] ?? null)
+      }, () => { if (active) setPublicAvailability(null) })
+    return () => { active = false }
+  }, [publicStockId])
+
+  const publicInStock = publicStockId && publicAvailability?.stok_id === publicStockId
+    ? offerAvailability(secilenStok, publicAvailability) : undefined
 
   useEffect(() => {
     if (!urun) return
     const ilkGorsel = urun.urun_gorselleri?.[0]?.gorsel_url || urun.ana_gorsel_url
-    const fiyatlar = (urun.urun_stoklari || []).map((s: any) => Number(s.fiyat)).filter((f: number) => f > 0)
+    const unit = secilenStok?.birim_adedi_turu || secilenStok?.birim_turu
     applyProductSeo({
       name: urun.urun_adi,
       description: urun.aciklama,
@@ -160,17 +182,17 @@ export default function UrunDetay() {
       category: urun.kategoriler?.kategori_adi,
       image: ilkGorsel ? getImageUrl(ilkGorsel) : null,
       // Google herkese açık bir ziyaretçidir: fiyat yalnız herkese açık fiyat modunda verilir.
-      price: PUBLIC_PRICES_ENABLED && fiyatlar.length ? Math.min(...fiyatlar) : null,
+      price: PUBLIC_PRICES_ENABLED && publicStockId ? Number(secilenStok.fiyat) : null,
       sku: urun.urun_kodu,
-      gtin: urun.barcode,
-      inStock: (urun.urun_stoklari || []).length > 0,
+      size: publicStockId && unit && unit !== 'adet' ? akilliBirimGoster(secilenStok.birim_adedi ?? 1, unit) : undefined,
+      inStock: publicInStock,
       url: new URL(productPath(urun), window.location.origin).href,
       categoryUrl: urun.kategoriler?.id && categoryPathMap(categories).get(urun.kategoriler.id)
         ? new URL(categoryPathMap(categories).get(urun.kategoriler.id) as string, window.location.origin).href
         : null
     })
     return clearProductSeo
-  }, [urun, categories])
+  }, [urun, categories, secilenStok, publicStockId, publicInStock])
 
   // Aynı kategoriden (yoksa markadan) en fazla 5 benzer ürün; hata sessizce boş raf olur.
   useEffect(() => {
@@ -248,8 +270,12 @@ export default function UrunDetay() {
 
   if (loading) {
     return (
-      <div className="shop-container py-16">
-        <div className="mx-auto h-10 w-10 animate-spin rounded-full border-4 border-orange-600 border-t-transparent" />
+      <div className="shop-container py-6 sm:py-8" role="status" aria-label="Ürün yükleniyor">
+        <div className="mb-4 h-8" />
+        <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_440px] lg:gap-10">
+          <div className="aspect-square animate-pulse rounded-lg bg-zinc-100" />
+          <div className="min-h-72 animate-pulse rounded-lg bg-zinc-100" />
+        </div>
       </div>
     )
   }
@@ -258,6 +284,7 @@ export default function UrunDetay() {
   if (loadState === 'error') return <div className="shop-container py-16 text-center"><AlertCircle className="mx-auto h-10 w-10 text-red-600" /><h1 className="mt-3 text-2xl font-bold text-zinc-950">Ürün yüklenemedi</h1><p className="mt-2 text-zinc-600">Bağlantıyı kontrol edip tekrar deneyin.</p><button type="button" onClick={loadUrun} className="mx-auto mt-5 flex min-h-10 items-center gap-2 rounded-lg bg-zinc-950 px-4 text-white"><RotateCcw className="h-4 w-4" />Tekrar dene</button></div>
 
   const gorseller = urun.urun_gorselleri?.length ? urun.urun_gorselleri : urun.ana_gorsel_url ? [{ id: 'main', gorsel_url: urun.ana_gorsel_url }] : []
+  const aciklama = publicProductDescription(urun.aciklama, urun.markalar?.marka_adi)
   const fiyat = iskontoInfo?.varMi ? iskontoInfo.yeniFiyat : Number(secilenStok?.fiyat || 0)
   const minimumMiktar = secilenStok?.min_siparis_miktari || 1
   const detailTheme = resolveCategoryTheme(categories, urun.kategori_id, 'urun_detay_temasi')
@@ -333,8 +360,8 @@ export default function UrunDetay() {
               {displayName(urun.urun_adi)}
             </h1>
             </div>
-            {urun.aciklama && (
-              <p className="mt-4 text-sm leading-7 text-zinc-600 sm:text-base">{urun.aciklama}</p>
+            {aciklama && (
+              <p className="mt-4 text-sm leading-7 text-zinc-600 sm:text-base">{aciklama}</p>
             )}
 
             {!fiyatGorunur ? (
@@ -360,6 +387,7 @@ export default function UrunDetay() {
                 <span className="text-3xl font-bold text-zinc-950">{secilenStok ? formatPrice(fiyat) : 'Satışa hazır seçenek yok'}</span>
               )}
               {secilenStok && <p className="mt-2 text-xs font-semibold text-zinc-500">KDV dahil</p>}
+              {publicInStock === false && <p className="mt-2 text-sm text-zinc-600">Seçili paket için yeterli stok yok.</p>}
             </div>
             {kargoBilgisi && !isXmlCustomer && (
               <p className="mt-3 flex items-start gap-2 rounded-lg bg-brand-soft/60 px-3 py-2 text-sm text-brand-ink">
@@ -451,7 +479,7 @@ export default function UrunDetay() {
             <button
               type="button"
               onClick={() => { void handleSepeteEkle() }}
-              disabled={!secilenStok || ekleniyor}
+              disabled={!secilenStok || ekleniyor || publicInStock === false}
               aria-busy={ekleniyor}
               className={`product-cart-button mt-6 flex min-h-[48px] w-full items-center justify-center gap-2 rounded-lg px-4 font-bold transition disabled:cursor-not-allowed disabled:bg-zinc-200 disabled:text-zinc-500 ${eklendi
                 ? 'bg-emerald-600 text-white'

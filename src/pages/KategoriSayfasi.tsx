@@ -5,7 +5,7 @@ import Bulunamadi from './Bulunamadi'
 import { getCategoryPath, loadCategories } from '../lib/category-hierarchy'
 import type { CatalogCategory } from '../lib/catalog'
 import { categoryIdFromSlug, categoryPathMap } from '../lib/seo-paths.mjs'
-import { categoryDescription, categoryTitle } from '../lib/seo'
+import { categoryAbout, categoryDescription, categoryTitle } from '../lib/seo'
 import { publicSupabase } from '../lib/supabase'
 
 function setMeta(key: 'name' | 'property', value: string, content: string) {
@@ -40,7 +40,7 @@ export default function KategoriSayfasi() {
   useEffect(() => {
     if (!category || !categories) return
     const title = categoryTitle(category.kategori_adi)
-    const description = categoryDescription(category.kategori_adi, category.aciklama)
+    const description = categoryDescription(category.kategori_adi, categoryAbout(category.kategori_adi, category.aciklama))
     document.title = title
     setMeta('name', 'description', description)
     setMeta('property', 'og:title', title)
@@ -65,20 +65,7 @@ export default function KategoriSayfasi() {
   }, [category, categories])
 
   if (failed) return <Urunler />
-  if (!categories) return <div className="py-12 text-center text-brand-muted">Yükleniyor...</div>
-  if (!categoryId) return <Bulunamadi />
-  const about = category?.aciklama?.trim()
-  return (
-    <>
-      <Urunler key={categoryId} routeCategoryId={categoryId} />
-      {about && (
-        <section aria-labelledby="category-about" className="mt-10 min-w-0 rounded-2xl border border-brand-line bg-brand-paper p-4 sm:p-6">
-          <h2 id="category-about" className="text-base font-semibold text-brand-ink sm:text-lg">
-            {category.kategori_adi} hakkında
-          </h2>
-          <p className="mt-2 max-w-3xl whitespace-pre-line break-words text-sm leading-6 text-brand-muted">{about}</p>
-        </section>
-      )}
-    </>
-  )
+  if (!categories) return <div className="min-h-screen py-12 text-center text-brand-muted" role="status">Yükleniyor...</div>
+  if (!category) return <Bulunamadi />
+  return <Urunler key={category.id} routeCategory={category} />
 }

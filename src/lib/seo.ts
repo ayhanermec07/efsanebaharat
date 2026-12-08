@@ -2,6 +2,47 @@
 // toptan/bayi ve Antalya yerel aramaları da açıklamalarda yer alır. Derleme sonrası
 // ön-üretim betiği (scripts/prerender.mjs) de aynı metinleri kullanır.
 export const SITE_NAME = 'Efsane Baharat'
+export const STORE_HEADING = 'Baharat, bitki çayı ve aktar ürünleri'
+
+export function storefrontStructuredData(path: string, origin: string, business: { address: string; phoneHref: string }) {
+  const store = {
+    '@context': 'https://schema.org', '@type': 'WholesaleStore', '@id': `${origin}/#store`,
+    name: SITE_NAME, url: `${origin}/`, logo: `${origin}/icon-512.png`,
+    telephone: business.phoneHref.replace(/^tel:/, ''), areaServed: 'TR',
+    address: { '@type': 'PostalAddress', streetAddress: business.address, addressCountry: 'TR' },
+  }
+  if (path === '/') {
+    return [store, { '@context': 'https://schema.org', '@type': 'WebSite', '@id': `${origin}/#website`,
+      name: SITE_NAME, url: `${origin}/`, inLanguage: 'tr-TR' }]
+  }
+  if (path === '/bize-ulasin') return [store]
+  if (path === '/urunler') {
+    return [{ '@context': 'https://schema.org', '@type': 'BreadcrumbList',
+      itemListElement: [
+        { '@type': 'ListItem', position: 1, name: 'Ana sayfa', item: `${origin}/` },
+        { '@type': 'ListItem', position: 2, name: 'Ürünler', item: `${origin}/urunler` },
+      ] }]
+  }
+  return []
+}
+
+export function categoryAbout(name: string, own?: string | null) {
+  if (own?.trim()) return own.trim()
+  switch (name.toLocaleLowerCase('tr-TR')) {
+    case 'karabiber çeşitleri':
+      return 'Tane karabiberi öğütücüde taze çekebilir, toz karabiberi soslara ve yemeklere doğrudan ekleyebilirsiniz. Seçim yaparken öğütme biçimini, paket gramajını ve ne sıklıkta kullanacağınızı karşılaştırın.'
+    case 'tarçın çeşitleri':
+      return 'Çubuk tarçını içecek ve kompostolara aroma vermek, toz tarçını tatlılara ve hamur işlerine karıştırmak için tercih edebilirsiniz. Ürünleri tarçının biçimine, paket gramajına ve kullanımınıza göre karşılaştırın.'
+    case 'baharat karışımları':
+      return 'Kullanacağınız yemeğe göre karışımın içindekiler listesini inceleyin. İçerikte tuz varsa yemeğe ekleyeceğiniz tuzu buna göre ayarlayın. Alerjen bilgisi ve paket gramajı ürün bazında değişebilir.'
+    case 'kahve çeşitleri':
+      return 'Kahve seçerken öğütme biçimini ve hazırlama yöntemini birlikte değerlendirin. Cezve için ince öğütülmüş Türk kahvesi aranır. Karışımlarda ise kahve dışındaki malzemeleri ve paket miktarını etiketten kontrol edin.'
+    case 'yeşil, beyaz ve siyah çaylar':
+      return 'Yeşil, beyaz ve siyah çayların tadı ve demleme koşulları farklı olabilir. Daha hafif veya daha yoğun bir içim ararken ürünün çay türüne ve paket üzerindeki su sıcaklığı ile demleme süresi önerisine bakın.'
+    default:
+      return null
+  }
+}
 
 export const publicPages: Record<string, { title: string; description: string }> = {
   '/': {
@@ -66,6 +107,13 @@ export function categoryDescription(name: string, own?: string | null) {
 
 export function legalDescription(title: string) {
   return `${SITE_NAME} ${title.toLocaleLowerCase('tr-TR')}: alışveriş, teslimat, iade ve kişisel verilerle ilgili bilgiler.`
+}
+
+export function markMissingPage() {
+  const robots = document.head.querySelector<HTMLMetaElement>('meta[name="robots"]')
+  if (robots) robots.content = 'noindex,follow'
+  document.head.querySelector('link[rel="canonical"]')?.remove()
+  document.head.querySelector('meta[property="og:url"]')?.remove()
 }
 
 export function seoForPath(path: string, origin: string) {

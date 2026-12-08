@@ -16,6 +16,7 @@ const load = (file) => {
   const module = { exports: {} }
   new Function('exports', 'module', 'require', code)(module.exports, module, (name) => {
     if (name.endsWith('seo-paths.mjs')) return seoPaths
+    if (name === './product-offer') return load('src/lib/product-offer.ts')
     throw new Error(`unexpected import ${name}`)
   })
   return module.exports
@@ -41,6 +42,14 @@ test('fiyat verilmezse Google ürün bilgisinde teklif/fiyat bulunmaz', () => {
   const ld = productJsonLd({ name: 'Pul Biber', price: null, inStock: true, url: 'https://www.efsanebaharat.com/urun/x' })
   assert.equal(ld.offers, undefined)
   assert.ok(!JSON.stringify(ld).includes('price'))
+})
+
+test('ham barkod ve çelişen marka cümlesi ürün JSON-LD’ye çıkmaz', () => {
+  const input = { name: 'Sedir Ağacı Yağı', brand: 'Cemil Efendi', description: '20 ml. Marka: Dr Floya. Serin yerde saklayın.', url: 'https://www.efsanebaharat.com/urun/x' }
+  const ld = productJsonLd({ ...input, gtin: '8680050691247' })
+  assert.equal(ld.gtin, undefined)
+  assert.match(ld.description, /Sedir Ağacı Yağı.+20 ml/)
+  assert.doesNotMatch(ld.description, /Dr Floya/)
 })
 
 test('mağaza sayfaları stok tablosundan ham fiyat kolonunu okumaz', () => {

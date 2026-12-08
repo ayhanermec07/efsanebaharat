@@ -28,7 +28,8 @@ function isAbortError(error: unknown) {
 }
 
 // routeCategoryId: /kategori/<slug> sayfasından gelen kategori; filtre değişince okunabilir adrese gidilir.
-export default function Urunler({ routeCategoryId }: { routeCategoryId?: string } = {}) {
+export default function Urunler({ routeCategory }: { routeCategory?: CatalogCategory } = {}) {
+  const routeCategoryId = routeCategory?.id
   const { user, musteriData } = useAuth()
   const [searchParams, setSearchParams] = useSearchParams()
   const navigate = useNavigate()
@@ -186,6 +187,7 @@ export default function Urunler({ routeCategoryId }: { routeCategoryId?: string 
   }
 
   const hasFilters = Boolean(q || kategori || marka || kampanya)
+  const bannerCategory = categoryPath[0] || routeCategory
   const campaignForCards = activeCampaign
     ? { indirim_tipi: activeCampaign.indirim_tipi, indirim_degeri: Number(activeCampaign.indirim_degeri) }
     : null
@@ -253,7 +255,8 @@ export default function Urunler({ routeCategoryId }: { routeCategoryId?: string 
         </div>}
       </section>
       <div className="leaf-catalog-content w-full px-4 py-6 sm:px-6 sm:py-8 lg:px-8">
-      {categoryPath[0] ? <CategoryBanner key={categoryPath[0].id} category={categoryPath[0]} categories={kategoriler} themeCategoryId={kategori} /> : <div className="shop-page-heading mb-6">
+      {bannerCategory ? <CategoryBanner key={bannerCategory.id} category={bannerCategory}
+          categories={kategoriler} themeCategoryId={kategori} contentCategory={routeCategory} /> : <div className="shop-page-heading mb-6">
         <div className="flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
           <div className="min-w-0">
             <div className="shop-eyebrow">
@@ -295,8 +298,11 @@ export default function Urunler({ routeCategoryId }: { routeCategoryId?: string 
 
           {loading ? (
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6">
-              {[0, 1, 2, 3, 4, 5, 6, 7].map((item) => (
-                <div key={item} className="h-72 animate-pulse rounded-lg bg-white shadow-sm" />
+              {Array.from({ length: PAGE_SIZE }, (_, item) => (
+                <div key={item} className="animate-pulse overflow-hidden rounded-lg bg-white shadow-sm" aria-hidden="true">
+                  <div className="aspect-square bg-zinc-100" />
+                  <div className="h-44" />
+                </div>
               ))}
             </div>
           ) : loadError ? (

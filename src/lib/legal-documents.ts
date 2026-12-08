@@ -61,3 +61,30 @@ export function publishedLegalText(text: string | null | undefined): string | nu
   const isHeading = first.trim().length > 0 && first.trim() === first.trim().toLocaleUpperCase('tr-TR')
   return (isHeading ? rest.join('\n') : value).trim()
 }
+
+export type PolicyConfiguration = {
+  shipping_mode?: string | null
+  shipping_fee?: number | null
+  free_shipping_threshold?: number | null
+}
+
+export function merchantPolicy(pathname: string, config: PolicyConfiguration, origin: string) {
+  const store = { '@context': 'https://schema.org', '@type': 'Organization', '@id': origin + '/#store', name: 'Efsane Baharat', url: origin + '/' }
+  if (pathname === '/iade-iptal-cayma') {
+    return { ...store, hasMerchantReturnPolicy: { '@type': 'MerchantReturnPolicy', merchantReturnLink: origin + pathname } }
+  }
+  if (pathname !== '/teslimat-kargo') return null
+  const fee = config.shipping_mode === 'free' ? 0 : config.shipping_fee
+  if (!['flat', 'free'].includes(config.shipping_mode || '') || fee == null || !Number.isFinite(fee) || fee < 0) return null
+  const threshold = config.free_shipping_threshold
+  const condition = (value: number, range?: { minValue: number; maxValue?: number }) => ({
+    '@type': 'ShippingConditions',
+    shippingDestination: { '@type': 'DefinedRegion', addressCountry: 'TR' },
+    shippingRate: { '@type': 'MonetaryAmount', currency: 'TRY', value },
+    ...(range && { orderValue: { '@type': 'MonetaryAmount', currency: 'TRY', ...range } }),
+  })
+  const shippingConditions = fee && threshold != null && threshold > 0
+    ? [condition(fee, { minValue: 0, maxValue: (Math.round(threshold * 100) - 1) / 100 }), condition(0, { minValue: threshold })]
+    : [condition(fee)]
+  return { ...store, hasShippingService: { '@type': 'ShippingService', name: 'Perakende siparişlerin teslimatı', shippingConditions } }
+}

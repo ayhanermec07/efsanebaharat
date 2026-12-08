@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { CampaignSlide } from '../lib/home-campaigns'
 import { INTRO_SESSION_KEY, shouldPlayIntro, withBotanicalSlide } from '../lib/home-intro'
+import { STORE_HEADING } from '../lib/seo'
 import CampaignCarousel from './CampaignCarousel'
 import BotanicalBanner from './BotanicalBanner'
 import '../styles/artistic-home.css'
@@ -57,7 +58,7 @@ export default function HomeHero({ campaigns }: { campaigns: CampaignSlide[] }) 
       </video>
       <div className="home-intro-copy" style={{ opacity: exiting ? 0 : Math.max(0, Math.min(1, (playbackTime - 1) / .6, (5 - playbackTime) / 2)) }}>
         <p>Doğadan sofranıza</p>
-        <h1>Efsane lezzetler<br />her zaman yanınızda</h1>
+        <h1>{STORE_HEADING}</h1>
       </div>
       <button type="button" onClick={finish} className="home-intro-skip">Atla <span aria-hidden="true">→</span></button>
     </div>{campaigns.length > 0 && <div className="home-intro-controls-spacer" aria-hidden="true" />}</> : <CampaignCarousel slides={withBotanicalSlide(campaigns)} />}

@@ -53,6 +53,10 @@ server {
     # Eski /urun/<uuid> adresleri okunabilir adrese kalıcı yönlenir.
     include /etc/nginx/snippets/redirects.conf;
 
+    # Eski katalog ve iletişim sayfaları; WooCommerce sepet parametreleri taşınmaz.
+    location = /products/ { return 301 /urunler; }
+    location = /contact/ { return 301 /bize-ulasin; }
+
     # Adı değiştirilen kategoriler (2026-12-01): eski adresler yenisine kalıcı yönlenir.
     location = /kategori/pekmez-macun-ve-bal { return 301 /kategori/pekmez-macun-ve-suruplar$is_args$args; }
     location = /kategori/bal-ve-ari-urunleri { return 301 /kategori/ari-urunleri$is_args$args; }

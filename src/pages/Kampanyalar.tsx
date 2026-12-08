@@ -130,7 +130,11 @@ export default function Kampanyalar() {
         <div className="flex min-h-[320px] flex-col items-center justify-center rounded-lg border border-dashed border-zinc-300 bg-white p-6 text-center">
           <PackageSearch className="h-12 w-12 text-brand-muted" />
           <h2 className="mt-3 text-xl font-bold text-zinc-950">Aktif kampanya yok</h2>
-          <p className="mt-2 max-w-sm text-sm leading-6 text-zinc-500">Yeni kampanyalar eklendiğinde burada görünür.</p>
+          <p className="mt-2 max-w-sm text-sm leading-6 text-zinc-500">Güncel perakende fiyatlarını ürün kataloğundan, ücretsiz kargo koşullarını teslimat sayfasından kontrol edebilirsiniz.</p>
+          <div className="mt-4 flex flex-wrap justify-center gap-3">
+            <Link to="/urunler" className="shop-btn-primary">Ürünleri incele</Link>
+            <Link to="/teslimat-kargo" className="shop-btn-secondary">Kargo koşulları</Link>
+          </div>
         </div>
       ) : (
         <div className="space-y-8">

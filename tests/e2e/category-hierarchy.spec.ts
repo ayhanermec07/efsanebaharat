@@ -80,6 +80,15 @@ test('kategori banner kökü kullanır; yalnız ekrana uygun görseli indirir ve
   await expect(banner.getByRole('heading', { level: 1 })).toHaveText('Baharatlar')
 })
 
+test('alt kategori adresi kendi başlığını ve ana kategori banner görselini gösterir', async ({ page }) => {
+  await page.goto('/kategori/kirmizi-biber')
+  const banner = page.locator('[data-category-banner]')
+  await expect(banner.getByRole('heading', { level: 1 })).toHaveText('Kırmızı Biber')
+  await expect(banner).toHaveAttribute('data-category-banner', spices)
+  await expect(page.locator('link[rel="canonical"]')).toHaveAttribute('href', /\/kategori\/kirmizi-biber$/)
+  await noOverflow(page)
+})
+
 test('eksik ve hatalı banner sade zemine döner', async ({ page }) => {
   await page.goto(`/urunler?kategori=${tea}`)
   const banner = page.locator('[data-category-banner]')

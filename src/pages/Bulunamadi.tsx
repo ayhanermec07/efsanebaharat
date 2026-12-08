@@ -1,7 +1,11 @@
-import { Link } from 'react-router-dom'
+import { useEffect } from 'react'
+import { Link, useLocation } from 'react-router-dom'
 import { SearchX } from 'lucide-react'
+import { markMissingPage } from '../lib/seo'
 
 export default function Bulunamadi() {
+  const { pathname } = useLocation()
+  useEffect(() => { markMissingPage() }, [pathname])
   return (
     <section className="shop-container py-12 sm:py-20">
       <div className="mx-auto max-w-lg min-w-0 text-center">

@@ -1,6 +1,6 @@
 import { Link, useLocation } from 'react-router-dom'
 import SellerInformation from '../components/SellerInformation'
-import { legalDocuments, publishedLegalText } from '../lib/legal-documents'
+import { legalDocuments, merchantPolicy, publishedLegalText, type PolicyConfiguration } from '../lib/legal-documents'
 import Bulunamadi from './Bulunamadi'
 import {useEffect,useState} from 'react'
 import {supabase} from '../lib/supabase'
@@ -8,16 +8,22 @@ import {supabase} from '../lib/supabase'
 export default function YasalBilgiler() {
   const { pathname } = useLocation()
   const document = legalDocuments.find(item => item.path === pathname)
-  const [published,setPublished]=useState<Record<string,string>>({})
+  const [config,setConfig]=useState<PolicyConfiguration & { documents?: Record<string,string> }>({})
   const [loaded,setLoaded]=useState(false)
   // Yönetimde girilen nihai metin, satış açık olmasa da yayımlanır; satışın
   // açılması (consumer_ready / business_ready) ayrı bir karardır. Metin gelene
   // kadar taslak gösterilmez (aksi halde taslak uyarısı kısa süre yanıp söner).
-  useEffect(()=>{let active=true;void Promise.resolve(supabase.from('commerce_configuration').select('documents').eq('id',true).maybeSingle()).then(({data})=>{if(active)setPublished(data?.documents||{})}).catch(()=>{}).finally(()=>{if(active)setLoaded(true)});return()=>{active=false}},[])
+  useEffect(()=>{let active=true;void Promise.resolve(supabase.from('commerce_configuration').select('documents,shipping_mode,shipping_fee,free_shipping_threshold').eq('id',true).maybeSingle()).then(({data})=>{if(active)setConfig(data||{})}).catch(()=>{}).finally(()=>{if(active)setLoaded(true)});return()=>{active=false}},[])
   if (!document) return <Bulunamadi />
   if (!loaded) return <div role="status" className="shop-container py-16 text-center text-sm text-brand-muted">Yükleniyor…</div>
-  const finalText=publishedLegalText(published[pathname.slice(1)])
-  if(finalText)return <div className="shop-container py-8 sm:py-12"><article className="mx-auto min-w-0 max-w-3xl space-y-6"><h1 className="break-words text-3xl sm:text-4xl">{document.title}</h1><SellerInformation/><p className="whitespace-pre-wrap break-words text-sm leading-7">{finalText}</p></article></div>
+  const finalText=publishedLegalText(config.documents?.[pathname.slice(1)])
+  if (finalText) {
+    const policy = merchantPolicy(pathname, config, 'https://www.efsanebaharat.com')
+    return <div className="shop-container py-8 sm:py-12">
+      {policy && <script type="application/ld+json">{JSON.stringify(policy)}</script>}
+      <article className="mx-auto min-w-0 max-w-3xl space-y-6"><h1 className="break-words text-3xl sm:text-4xl">{document.title}</h1><SellerInformation/><p className="whitespace-pre-wrap break-words text-sm leading-7">{finalText}</p></article>
+    </div>
+  }
   return <div className="shop-container py-8 sm:py-12">
     <article className="mx-auto min-w-0 max-w-3xl space-y-8">
       <header><p className="shop-eyebrow">İşletme ve yasal bilgiler</p><h1 className="mt-3 break-words text-3xl sm:text-4xl">{document.title}</h1><p className="mt-3 text-sm text-brand-muted">4 Ekim 2026 · Çalışma taslağı</p></header>

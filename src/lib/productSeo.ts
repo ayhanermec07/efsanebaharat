@@ -1,6 +1,7 @@
 // Ürün detay sayfası için başlık, açıklama, paylaşım görseli ve Google ürün
 // bilgisi (schema.org Product JSON-LD). Sayfadan çıkınca temizlenir.
 import { displayName } from './seo-paths.mjs'
+import { productSnippet, publicProductOffer } from './product-offer'
 
 export type ProductSeoInput = {
   name: string
@@ -10,8 +11,8 @@ export type ProductSeoInput = {
   image?: string | null
   price?: number | null
   sku?: string | null
-  gtin?: string | null
-  inStock: boolean
+  inStock?: boolean
+  size?: string
   url: string
   categoryUrl?: string | null
 }
@@ -30,10 +31,7 @@ function setMeta(key: 'name' | 'property', value: string, content: string) {
 }
 
 export function productDescription(input: Pick<ProductSeoInput, 'name' | 'description' | 'brand' | 'category'>) {
-  const own = input.description?.replace(/\s+/g, ' ').trim()
-  if (own) return own.length > 160 ? `${own.slice(0, 157).trimEnd()}...` : own
-  const parts = [input.brand, input.category].filter(Boolean).join(' · ')
-  return `${input.name}${parts ? ` (${parts})` : ''} Efsane Baharat'ta. Güvenli ödeme ve hızlı kargo ile sipariş verin.`
+  return productSnippet(input.name, input.description, input.brand)
 }
 
 export function productJsonLd(input: ProductSeoInput) {
@@ -48,17 +46,9 @@ export function productJsonLd(input: ProductSeoInput) {
   if (input.brand) data.brand = { '@type': 'Brand', name: input.brand }
   if (input.category) data.category = input.category
   if (input.sku) data.sku = input.sku
-  if (input.gtin && /^\d{8,14}$/.test(input.gtin)) data.gtin = input.gtin
-  if (input.price && input.price > 0) {
-    data.offers = {
-      '@type': 'Offer',
-      url: input.url,
-      priceCurrency: 'TRY',
-      price: input.price.toFixed(2),
-      availability: input.inStock ? 'https://schema.org/InStock' : 'https://schema.org/OutOfStock',
-      itemCondition: 'https://schema.org/NewCondition'
-    }
-  }
+  if (input.size) data.size = input.size
+  const offer = publicProductOffer(Number(input.price), input.url, input.inStock)
+  if (offer) data.offers = offer
   return data
 }
 
