@@ -356,6 +356,15 @@ export default function Siparisler() {
 
                 <OrderReturn orderId={secilenSiparis.id} admin/>
                 <OrderDocumentDelivery orderId={secilenSiparis.id}/>
+                {secilenSiparis.muhasebe_aktarim_tarihi && (
+                  <div className="border-b pb-4">
+                    <h3 className="font-semibold text-gray-900 mb-2">Muhasebe</h3>
+                    <dl className="grid gap-x-4 gap-y-1 text-sm sm:grid-cols-2">
+                      <div className="min-w-0"><dt className="inline text-gray-500">Aktarım: </dt><dd className="inline font-semibold text-gray-900">{new Date(secilenSiparis.muhasebe_aktarim_tarihi).toLocaleString('tr-TR', { dateStyle: 'short', timeStyle: 'short' })}</dd></div>
+                      <div className="min-w-0"><dt className="inline text-gray-500">Fatura / belge no: </dt><dd className="inline break-all font-mono font-semibold text-gray-900">{secilenSiparis.muhasebe_belge_no || '—'}</dd></div>
+                    </dl>
+                  </div>
+                )}
                 {secilenSiparis.xml_platform && (
                   <div className="border-b pb-4">
                     <h3 className="font-semibold text-gray-900 mb-2">XML Pazaryeri Bilgileri</h3>

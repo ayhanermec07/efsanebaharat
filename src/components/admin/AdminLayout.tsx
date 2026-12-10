@@ -18,6 +18,7 @@ import {
   ExternalLink,
   Settings,
   FileCode,
+  KeyRound,
   Boxes,
   AlertTriangle,
   Menu,
@@ -110,7 +111,8 @@ export default function AdminLayout() {
     ] },
     { label: 'Ayarlar', items: [
       { path: '/admin/ayarlar', icon: Settings, label: 'Site Ayarları' },
-      { path: '/admin/xml-yonetim', icon: FileCode, label: 'XML Yönetimi' }
+      { path: '/admin/xml-yonetim', icon: FileCode, label: 'XML Yönetimi' },
+      { path: '/admin/muhasebe-api', icon: KeyRound, label: 'Muhasebe API' }
     ] }
   ]
 

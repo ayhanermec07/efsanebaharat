@@ -43,6 +43,7 @@ const AdminSorular = lazy(() => import('./pages/admin/Sorular'))
 const AdminIskontoGruplari = lazy(() => import('./pages/admin/IskontoGruplari'))
 const AdminAyarlar = lazy(() => import('./pages/admin/Ayarlar'))
 const AdminXMLYonetim = lazy(() => import('./pages/admin/XMLYonetim'))
+const AdminMuhasebeApi = lazy(() => import('./pages/admin/MuhasebeApi'))
 const AdminAsortiStok = lazy(() => import('./pages/admin/AsortiStok'))
 import './App.css'
 
@@ -99,6 +100,7 @@ function App() {
                 <Route path="stok-azalan" element={<AdminStokAzalan />} />
                 <Route path="ayarlar" element={<AdminAyarlar />} />
                 <Route path="xml-yonetim" element={<AdminXMLYonetim />} />
+                <Route path="muhasebe-api" element={<AdminMuhasebeApi />} />
                 <Route path="asorti-stok" element={<AdminAsortiStok />} />
                 <Route path="*" element={<Bulunamadi />} />
               </Route>
