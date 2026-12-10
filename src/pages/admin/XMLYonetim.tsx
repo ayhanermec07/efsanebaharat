@@ -3,7 +3,7 @@ import MediaTransferStatus from '../../components/admin/MediaTransferStatus'
 import XmlOrderOptionsPanel from '../../components/admin/XmlOrderOptionsPanel'
 import { useEffect, useState, useCallback } from 'react'
 import { supabase } from '../../lib/supabase'
-import { FileCode, RefreshCw, Download, Copy, Check, Key, Eye, EyeOff, Package, CheckCircle, XCircle, AlertTriangle, Activity, UploadCloud } from 'lucide-react'
+import { FileCode, RefreshCw, Download, Copy, Check, Key, Eye, EyeOff, Package, CheckCircle, XCircle, AlertTriangle, Activity, UploadCloud, Power } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { generateXMLContent, downloadXML, generateSecureToken, copyToClipboard, XMLProduct } from '../../utils/xmlGenerator'
 import { fetchInBatches } from '../../utils/supabaseBatch'
@@ -546,7 +546,8 @@ export default function XMLYonetim() {
                 url: importUrl.trim(),
                 allowed_hosts: hosts,
                 update_interval_minutes: interval,
-                is_active: true,
+                // Kaydetme otomatik güncelleme açık/kapalı durumunu değiştirmez; yeni kaynak açık başlar.
+                is_active: importSources.find(source => source.id === selectedSourceId)?.is_active ?? true,
                 updated_at: new Date().toISOString()
             }
 
@@ -601,6 +602,28 @@ export default function XMLYonetim() {
             console.error('XML ayarları kaydedilemedi:', error)
             toast.error(error.message || 'XML ayarları kaydedilemedi')
         }
+    }
+
+    async function handleToggleAutoUpdate() {
+        const source = importSources.find(item => item.id === selectedSourceId)
+        if (!source) return
+        const next = !source.is_active
+        const message = next
+            ? `"${source.name}" kaynağı ${source.update_interval_minutes || 30} dakikada bir otomatik içe aktarılacak. Açılsın mı?`
+            : `"${source.name}" kaynağının otomatik içe aktarması durdurulacak. Ürünler muhasebe API'si veya elle güncellenmeye devam eder. Kapatılsın mı?`
+        if (!confirm(message)) return
+        const { data, error } = await supabase
+            .from('xml_import_sources')
+            .update({ is_active: next, updated_at: new Date().toISOString() })
+            .eq('id', source.id)
+            .select()
+            .maybeSingle()
+        if (error || !data) {
+            toast.error('Otomatik güncelleme durumu kaydedilemedi')
+            return
+        }
+        setImportSources(current => current.map(item => item.id === data.id ? data : item))
+        toast.success(next ? 'Otomatik XML güncellemesi açıldı' : 'Otomatik XML güncellemesi kapatıldı')
     }
 
     function handleSelectSource(sourceId: string) {
@@ -848,7 +871,7 @@ export default function XMLYonetim() {
                             >
                                 <option value="">Yeni XML kaynağı</option>
                                 {importSources.map(source => (
-                                    <option key={source.id} value={source.id}>{source.name}</option>
+                                    <option key={source.id} value={source.id}>{source.name}{source.is_active ? '' : ' (otomatik kapalı)'}</option>
                                 ))}
                             </select>
                         </label>
@@ -910,6 +933,29 @@ export default function XMLYonetim() {
                     />
                     <p className="mt-1 text-xs text-gray-500">Her kaynak için ayrı süre belirleyebilirsiniz.</p>
                 </div>
+
+                {selectedSource && (
+                    <div className={`mt-4 flex flex-col gap-3 rounded-lg border p-3 sm:flex-row sm:items-center sm:justify-between ${selectedSource.is_active ? 'border-emerald-200 bg-emerald-50' : 'border-gray-300 bg-gray-50'}`}>
+                        <div className="min-w-0">
+                            <p className="text-sm font-semibold text-gray-900">
+                                Otomatik güncelleme: {selectedSource.is_active ? 'Açık' : 'Kapalı'}
+                            </p>
+                            <p className="mt-0.5 break-words text-xs text-gray-600">
+                                {selectedSource.is_active
+                                    ? `Bu XML ${selectedSource.update_interval_minutes || 30} dakikada bir kendiliğinden içe aktarılır. Ürünleri muhasebe API'si ile gönderen programa geçtiyseniz kapatın; yoksa eski XML yeni verilerin üzerine yazar.`
+                                    : 'Bu XML kendiliğinden içe aktarılmaz. İsterseniz aşağıdan elle önizleyip uygulayabilirsiniz.'}
+                            </p>
+                        </div>
+                        <button
+                            type="button"
+                            onClick={handleToggleAutoUpdate}
+                            className={`inline-flex shrink-0 items-center justify-center gap-2 rounded-lg px-4 py-2 text-sm font-medium transition ${selectedSource.is_active ? 'border border-gray-300 bg-white text-gray-800 hover:bg-gray-100' : 'bg-emerald-700 text-white hover:bg-emerald-800'}`}
+                        >
+                            <Power className="h-4 w-4" />
+                            {selectedSource.is_active ? 'Otomatiği kapat' : 'Otomatiği aç'}
+                        </button>
+                    </div>
+                )}
 
                 <p className="mt-4 text-xs text-gray-500 break-words">
                     Önizleme XML'i bir kez indirir, SHA-256 özetiyle sabit bir run oluşturur ve katalogda değişiklik yapmadan farkı gösterir.

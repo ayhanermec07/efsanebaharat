@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { Check, Copy, KeyRound, Plus, RefreshCw, ShieldOff } from 'lucide-react'
+import { AlertTriangle, Check, Copy, KeyRound, Plus, RefreshCw, ShieldOff } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { supabase } from '../../lib/supabase'
 import { copyToClipboard } from '../../utils/xmlGenerator'
@@ -7,7 +7,7 @@ import { copyToClipboard } from '../../utils/xmlGenerator'
 // Muhasebe programları için API anahtarları. Ham anahtar yalnız oluşturulduğunda bir kez gösterilir;
 // veritabanında özet saklanır. Oluşturma/iptal muhasebe-api-anahtar Edge fonksiyonuyla yapılır.
 
-type Yetki = 'siparis_oku' | 'siparis_isaretle' | 'stok_fiyat_yaz' | 'cari_oku'
+type Yetki = 'siparis_oku' | 'siparis_isaretle' | 'stok_fiyat_yaz' | 'cari_oku' | 'urun_yaz'
 type Anahtar = {
   id: string
   ad: string
@@ -24,6 +24,7 @@ const YETKILER: { id: Yetki; label: string; aciklama: string }[] = [
   { id: 'siparis_isaretle', label: 'Aktarıldı işaretle', aciklama: 'Siparişi aktarıldı yapar, fatura no yazar' },
   { id: 'stok_fiyat_yaz', label: 'Stok ve fiyat yaz', aciklama: 'Ürün koduna göre stok/fiyat günceller' },
   { id: 'cari_oku', label: 'Carileri oku', aciklama: 'Müşteri ve bayi listesini alır' },
+  { id: 'urun_yaz', label: 'Ürün gönder', aciklama: 'Yeni ürün açar; ad, kategori, görsel, stok ve fiyatı günceller' },
 ]
 const YETKI_ETIKET = Object.fromEntries(YETKILER.map((y) => [y.id, y.label])) as Record<Yetki, string>
 const API_ADRESI = `${String(import.meta.env.VITE_SUPABASE_URL || '').replace(/\/$/, '')}/functions/v1/muhasebe-api`
@@ -181,11 +182,16 @@ export default function MuhasebeApi() {
               <tr><td className="whitespace-nowrap py-2 pr-4 font-mono text-xs">GET /siparisler</td><td className="py-2">Aktarılmamış kesinleşmiş siparişler (sayfalı)</td></tr>
               <tr><td className="whitespace-nowrap py-2 pr-4 font-mono text-xs">POST /siparisler/aktarildi</td><td className="py-2">Siparişleri aktarıldı işaretler, fatura no yazar</td></tr>
               <tr><td className="whitespace-nowrap py-2 pr-4 font-mono text-xs">POST /stok-fiyat</td><td className="py-2">Ürün koduna göre stok ve fiyat günceller (en çok 500 kalem)</td></tr>
+              <tr><td className="whitespace-nowrap py-2 pr-4 font-mono text-xs">POST /urunler</td><td className="py-2">Ürün koduna göre ürün açar veya günceller (en çok 100 ürün)</td></tr>
               <tr><td className="whitespace-nowrap py-2 pr-4 font-mono text-xs">GET /cariler</td><td className="py-2">Müşteri ve bayi kartları (değişenler)</td></tr>
             </tbody>
           </table>
         </div>
-        <p className="mt-3 text-xs text-gray-500">Ayrıntılı teknik belge: <code>supabase/docs/muhasebe-api.md</code>. Muhasebeden gelen stok/fiyat, XML içe aktarmasıyla aynı kuralları izler: 0 stok ürünü satışa kapatır.</p>
+        <p className="mt-3 text-xs text-gray-500">Ayrıntılı teknik belge: <code>supabase/docs/muhasebe-api.md</code>. Muhasebeden gelen ürün, stok ve fiyat XML içe aktarmasıyla aynı kuralları izler: 0 stok ürünü satışa kapatır, kilitli KDV/marka değişmez.</p>
+        <p className="mt-2 flex items-start gap-2 rounded-lg bg-yellow-50 p-3 text-xs text-yellow-800">
+          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+          <span className="min-w-0 break-words">Ürünleri bu API ile gönderen programa geçtiyseniz XML Yönetimi'nde eski kaynağın <strong>otomatik güncellemesini kapatın</strong>; yoksa eski XML yeni verilerin üzerine yazar.</span>
+        </p>
       </section>
     </div>
   )
