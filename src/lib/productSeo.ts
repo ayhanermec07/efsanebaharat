@@ -84,7 +84,10 @@ export function applyProductSeo(raw: ProductSeoInput) {
   setMeta('property', 'og:type', 'product')
   if (input.image) setMeta('property', 'og:image', input.image)
 
-  setJsonLd(JSON_LD_ID, productJsonLd(input))
+  // Google satıcı girişlerinde görsel zorunlu; görselsiz ürün bilgisi Search Console'da
+  // kritik hata olur. Görsel eklenene kadar bu ürün için Product bilgisi verilmez.
+  if (input.image) setJsonLd(JSON_LD_ID, productJsonLd(input))
+  else document.getElementById(JSON_LD_ID)?.remove()
   setJsonLd(BREADCRUMB_ID, productBreadcrumbJsonLd(input, new URL(input.url).origin))
 }
 

@@ -86,8 +86,15 @@ test('ürün sayfası okunabilir adres, kendi başlığı, kanonik adres ve Goog
   assert.ok(!html.includes('<60 gr>'), 'HTML kaçışı yapılır')
 })
 
+test('görselsiz ürün sayfası Google ürün bilgisi vermez, yalnız gezinti yolu kalır', () => {
+  const [only] = ld(page(`urun/kekik-${P2}/index.html`))
+  assert.equal(only['@type'], 'BreadcrumbList')
+  assert.equal(ld(page(`urun/kekik-${P2}/index.html`)).length, 1)
+})
+
 test('çok seçenekli ürün ilk paketin teklifini ve tüm paket birimlerini gösterir', () => {
-  const html = page(`urun/kekik-${P2}/index.html`)
+  const withImage = products.map((p) => p.id === P2 ? { ...p, ana_gorsel_url: 'https://images.efsanebaharat.com/k.jpg' } : p)
+  const html = buildSite({ template, products: withImage, categories, brands: [] }).files.get(`urun/kekik-${P2}/index.html`)
   const [product] = ld(html)
   assert.equal(product.offers['@type'], 'Offer')
   assert.equal(product.offers.price, '1190.00')

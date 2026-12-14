@@ -291,7 +291,8 @@ export function buildSite({ template, products, categories, brands, availability
     if (offers) productLd.offers = offers
     files.set(`${pathName.slice(1)}/index.html`, renderPage(template, {
       title: `${name} | Efsane Baharat`, description, canonical: url, image, type: 'product',
-      ld: [productLd, breadcrumbLd(crumbs.map((c) => ({ name: c.name, url: `${SITE}${c.path}` })))],
+      // Görselsiz üründe Product bilgisi yok: Google satıcı girişlerinde görsel zorunlu.
+      ld: [...(image ? [productLd] : []), breadcrumbLd(crumbs.map((c) => ({ name: c.name, url: `${SITE}${c.path}` })))],
       body: `${nav(crumbs)}<h1>${esc(name)}</h1>${image ? `<img src="${esc(image)}" alt="${esc(name)}" width="480" height="480" style="max-width:100%;height:auto" />` : ''}
 ${brand ? `<p>Marka: ${esc(brand)}</p>` : ''}${category ? `<p>Kategori: <a href="${esc(paths.category(category.id))}">${esc(category.kategori_adi)}</a></p>` : ''}
 ${variants.length ? `<h2>Seçenekler ve fiyatlar</h2><ul>${variants.map((s) => `<li>${esc(unitLabel(s))}: ${esc(money(s.fiyat))}</li>`).join('')}</ul><p>Fiyatlara KDV dahildir. Bayiler toptan fiyatları giriş yaptıktan sonra görür.</p>` : '<p>Bu ürün şu an satışta değil.</p>'}
