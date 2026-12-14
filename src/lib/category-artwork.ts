@@ -8,17 +8,29 @@ export const CATEGORY_THEMES = [
 export type ThemeKey = (typeof CATEGORY_THEMES)[number][0] | 'plain'
 export type ThemeField = 'urun_detay_temasi' | 'banner_temasi'
 
+// Yönetici hiçbir üst kategoride detay teması seçmediyse kategori adına göre varsayılan motif.
+// Yönetimden seçilen tema (plain dahil) her zaman önce gelir.
+const DEFAULT_DETAIL_THEMES: Record<string, ThemeKey> = {
+  'baharatlar': 'spice', 'bitki çayları': 'spice', 'şifalı bitkiler': 'spice', 'tohumlar ve çekirdekler': 'spice',
+  'bitkisel yağlar': 'oil', 'uçucu yağlar ve esanslar': 'essence', 'sabunlar': 'soap',
+  'krem, jel ve balsamlar': 'cream', 'şampuan ve saç bakımı': 'shampoo', 'tuz çeşitleri': 'salt',
+  'şekerleme ve lokum': 'delight', 'pekmez, macun ve şuruplar': 'molasses', 'pekmez ve ekşiler': 'molasses',
+  'bitkisel macunlar': 'paste', 'sirke ve bitki suları': 'vinegar', 'sirkeler': 'vinegar', 'bitki suları': 'water',
+}
+
 export function resolveCategoryTheme(categories: CatalogCategory[], id: string | null | undefined, field: ThemeField): ThemeKey {
   const byId = new Map(categories.map(category => [category.id, category]))
   const visited = new Set<string>()
   let category = byId.get(id || '')
+  let fallback: ThemeKey | undefined
   while (category && !visited.has(category.id)) {
     visited.add(category.id)
     const value = category[field]
     if (value != null) return CATEGORY_THEMES.some(([key]) => key === value) ? value as ThemeKey : 'plain'
+    if (field === 'urun_detay_temasi') fallback ??= DEFAULT_DETAIL_THEMES[(category.kategori_adi || '').trim().toLocaleLowerCase('tr')]
     category = byId.get(category.ust_kategori_id || '')
   }
-  return 'plain'
+  return fallback || 'plain'
 }
 
 export function hasCategoryTheme(categories: CatalogCategory[], id: string, field: ThemeField): boolean {

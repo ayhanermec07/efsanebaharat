@@ -37,3 +37,16 @@ test('all thirteen artwork themes have distinct sprite slots and Turkish labels'
   assert.equal(new Set(module.exports.CATEGORY_THEMES.map(([key]) => key)).size, 13)
   assert.ok(module.exports.CATEGORY_THEMES.every(([, label]) => label.length > 0))
 })
+test('unassigned detail theme falls back to category name, nearest first, admin choice wins', () => {
+  const tree = [
+    { id: 'r', kategori_adi: 'Baharatlar', ust_kategori_id: null },
+    { id: 'c', kategori_adi: 'Toz Baharatlar', ust_kategori_id: 'r' },
+    { id: 's', kategori_adi: 'Sirke ve Bitki Suları', ust_kategori_id: null },
+    { id: 'w', kategori_adi: 'Bitki Suları', ust_kategori_id: 's' },
+  ]
+  assert.equal(resolve(tree, 'c', 'urun_detay_temasi'), 'spice')
+  assert.equal(resolve(tree, 'w', 'urun_detay_temasi'), 'water')
+  assert.equal(resolve(tree, 'c', 'banner_temasi'), 'plain')
+  assert.equal(resolve([{ ...tree[0], urun_detay_temasi: 'plain' }, tree[1]], 'c', 'urun_detay_temasi'), 'plain')
+  assert.equal(resolve([{ id: 'x', kategori_adi: 'Kahve Çeşitleri', ust_kategori_id: null }], 'x', 'urun_detay_temasi'), 'plain')
+})
