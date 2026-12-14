@@ -180,3 +180,25 @@ test('Docker derlemesi ön-üretimi ve yönlendirme dosyasını içerir; nginx b
   assert.doesNotMatch(nginx, /try_files \$uri \$uri\/ \/index\.html;/, 'eski her yola 200 kuralı kalmamalı')
   assert.match(nginx, /location = \/kategori\/pekmez-macun-ve-bal \{ return 301 \/kategori\/pekmez-macun-ve-suruplar/, 'adı değişen kategori yönlenir')
 })
+
+test('Google ürün akışı yalnız görselli ve fiyatlı ürünleri sayfadaki fiyatla verir', () => {
+  const feed = page('google-urun-akisi.xml')
+  assert.match(feed, /^<\?xml version="1\.0" encoding="UTF-8"\?>\n<rss version="2\.0" xmlns:g="http:\/\/base\.google\.com\/ns\/1\.0">/)
+  const items = feed.match(/<item>[\s\S]*?<\/item>/g) || []
+  assert.equal(items.length, 1, 'görselsiz Kekik akışa girmez')
+  const [item] = items
+  assert.ok(item.includes(`<g:link>https://www.efsanebaharat.com/urun/civan-percemi-cayi-60-gr-${P1}</g:link>`))
+  assert.ok(item.includes('<g:title>Civan Perçemi Çayı &lt;60 gr&gt;</g:title>'), 'XML kaçışı yapılır')
+  assert.ok(item.includes('<g:price>150.00 TRY</g:price>'))
+  assert.ok(item.includes('<g:image_link>https://images.efsanebaharat.com/a.jpg</g:image_link>'))
+  assert.ok(item.includes('<g:condition>new</g:condition>') && item.includes('<g:identifier_exists>no</g:identifier_exists>'))
+  assert.ok(item.includes('<g:brand>DR FLOYA</g:brand>'))
+  assert.ok(item.includes('<g:product_type>Bitki Çayları &gt; Paketli Bitki Çayları</g:product_type>'))
+  assert.doesNotMatch(feed, /<g:gtin>/)
+})
+
+test('Google ürün akışında stok yetersizse ürün stokta yok olarak görünür', () => {
+  const p = { ...products[0], urun_stoklari: [{ id: 's1', fiyat: 150, birim_turu: 'adet', birim_adedi: 1 }] }
+  const feed = buildSite({ template, products: [p], categories, brands: [], availability: new Map([['s1', { stok_birimi: 'adet', musait_miktar: 0 }]]) }).files.get('google-urun-akisi.xml')
+  assert.ok(feed.includes('<g:id>s1</g:id>') && feed.includes('<g:availability>out_of_stock</g:availability>'))
+})

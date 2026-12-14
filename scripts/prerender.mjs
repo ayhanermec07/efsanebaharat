@@ -55,6 +55,12 @@ export function productImage(product, supabaseUrl) {
   return absoluteImage(gallery[0]?.gorsel_url || product.ana_gorsel_url, supabaseUrl)
 }
 
+function productImages(product, supabaseUrl) {
+  const gallery = [...(product.urun_gorselleri || [])].sort((a, b) => (a.sira_no ?? 0) - (b.sira_no ?? 0))
+  const urls = [productImage(product, supabaseUrl), ...gallery.map((g) => absoluteImage(g.gorsel_url, supabaseUrl))]
+  return [...new Set(urls.filter(Boolean))]
+}
+
 function publicPackages(product) {
   return (product.urun_stoklari || []).filter(stock => Number.isFinite(Number(stock.fiyat)) && Number(stock.fiyat) > 0)
     .sort((a, b) => String(a.id ?? '').localeCompare(String(b.id ?? '')))
@@ -202,6 +208,7 @@ export function buildSite({ template, products, categories, brands, availability
   const paths = { product: (p) => productPath(p), category: (id) => catPaths.get(id) || '/urunler' }
   const files = new Map()
   const sitemap = []
+  const feedItems = []
   const redirects = []
 
   const storefrontLd = (route) => seo.storefrontStructuredData(route, SITE, businessInfo)
@@ -302,6 +309,13 @@ ${own ? `<h2>Ürün açıklaması</h2><p>${esc(own)}</p>` : ''}`,
     if (pathName !== `/urun/${p.id}`) redirects.push([`/urun/${p.id}`, pathName])
     if (p.id === '1c114f0b-0f74-45cf-9eac-fd3d3066d280') redirects.push(['/product/cubuk-tarcin/', pathName])
     sitemap.push({ loc: url, priority: '0.6', image })
+    // Google ürün akışı ürün sayfasıyla aynı veriden üretilir: fiyat, stok ve görsel tutarlı kalır.
+    if (image && offers) feedItems.push({
+      id: selected.id || p.id, title: name, description: own || description, link: url, image,
+      extraImages: productImages(p, supabaseUrl).slice(1, 11), price: offers.price,
+      inStock: offers.availability !== 'https://schema.org/OutOfStock', brand,
+      productType: trail.map((c) => c.kategori_adi).join(' > '),
+    })
   }
 
   // Yasal metinler
@@ -323,8 +337,25 @@ ${own ? `<h2>Ürün açıklaması</h2><p>${esc(own)}</p>` : ''}`,
   }))
 
   files.set('sitemap.xml', buildSitemapXml(sitemap))
+  files.set('google-urun-akisi.xml', buildGoogleFeed(feedItems))
   files.set('llms.txt', buildLlmsTxt({ products, categories, roots, paths, businessInfo, seo }))
   return { files, redirects }
+}
+
+// Google Merchant Center ücretsiz listelemeleri için RSS 2.0 ürün akışı. Yalnız herkese açık
+// perakende fiyatı ve görseli olan ürünler girer; barkodlar doğrulanmadığı için GTIN verilmez.
+export function buildGoogleFeed(items) {
+  const tag = (name, value) => `      <g:${name}>${esc(value)}</g:${name}>\n`
+  const body = items.map((i) => '    <item>\n'
+    + tag('id', i.id) + tag('title', String(i.title).slice(0, 150)) + tag('description', String(i.description).slice(0, 5000))
+    + tag('link', i.link) + tag('image_link', i.image) + i.extraImages.map((u) => tag('additional_image_link', u)).join('')
+    + tag('availability', i.inStock ? 'in_stock' : 'out_of_stock') + tag('price', `${i.price} TRY`) + tag('condition', 'new')
+    + (i.brand ? tag('brand', i.brand) : '') + tag('identifier_exists', 'no')
+    + (i.productType ? tag('product_type', i.productType) : '')
+    + '    </item>\n').join('')
+  return '<?xml version="1.0" encoding="UTF-8"?>\n<rss version="2.0" xmlns:g="http://base.google.com/ns/1.0">\n  <channel>\n'
+    + `    <title>Efsane Baharat</title>\n    <link>${SITE}/</link>\n    <description>Efsane Baharat perakende ürünleri</description>\n`
+    + body + '  </channel>\n</rss>\n'
 }
 
 export function buildSitemapXml(entries) {
