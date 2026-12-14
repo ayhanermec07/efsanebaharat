@@ -6,16 +6,17 @@ import { useTheme } from '../../contexts/ThemeContext'
 import { supabase } from '../../lib/supabase'
 import { uploadImage } from '../../utils/imageUpload'
 import toast from 'react-hot-toast'
-import { Save, RefreshCw, Upload, Shield, Palette, UserPlus } from 'lucide-react'
+import { Save, RefreshCw, Upload, Shield, Palette, UserPlus, Bell } from 'lucide-react'
 
 import PaymentSettings from '../../components/admin/PaymentSettings'
 import CommerceSettings from '../../components/admin/CommerceSettings'
+import OrderNotifySettings from '../../components/admin/OrderNotifySettings'
 
 export default function Ayarlar() {
     const { theme, logo, siteInfo, updateTheme, updateLogo, updateSiteInfo } = useTheme()
     const { user } = useAuth()
 
-    const [activeTab, setActiveTab] = useState<'tasarim' | 'yoneticiler' | 'odemeler' | 'satis'>('tasarim')
+    const [activeTab, setActiveTab] = useState<'tasarim' | 'yoneticiler' | 'odemeler' | 'satis' | 'bildirimler'>('tasarim')
 
     // Tasarım form state
     const [primaryColor, setPrimaryColor] = useState(theme.primaryColor)
@@ -245,6 +246,10 @@ export default function Ayarlar() {
                     </button>
                     <button onClick={() => setActiveTab('odemeler')} className={`px-4 py-4 text-sm font-medium ${activeTab === 'odemeler' ? 'border-b-2 border-orange-500 text-orange-600 bg-orange-50' : 'text-gray-500'}`}>Ödeme Ayarları</button>
                     <button onClick={()=>setActiveTab('satis')} className="min-h-11 px-4 py-4 text-sm font-medium">Satış ve Sözleşme</button>
+                    <button onClick={() => setActiveTab('bildirimler')} className={`flex min-h-11 items-center gap-2 px-4 py-4 text-sm font-medium ${activeTab === 'bildirimler' ? 'border-b-2 border-orange-500 text-orange-600 bg-orange-50' : 'text-gray-500'}`}>
+                        <Bell className="w-4 h-4" />
+                        Bildirimler
+                    </button>
                     <button
                         onClick={() => setActiveTab('yoneticiler')}
                         className={`flex items-center gap-2 px-6 py-4 text-sm font-medium transition ${activeTab === 'yoneticiler'
@@ -260,6 +265,7 @@ export default function Ayarlar() {
                 <div className="p-4 sm:p-6">
                     {activeTab === 'odemeler' && <PaymentSettings />}
                     {activeTab === 'satis' && <CommerceSettings />}
+                    {activeTab === 'bildirimler' && <OrderNotifySettings />}
                     {activeTab === 'tasarim' && (
                         <div className="max-w-xl space-y-8">
                             <div>
