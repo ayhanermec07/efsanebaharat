@@ -491,7 +491,12 @@ export default function UrunlerYonetim() {
                       className="h-14 w-14 shrink-0 rounded-md border border-gray-200 bg-white object-contain"
                     />
                   </td>
-                  <td className="px-6 py-4 text-sm font-medium text-gray-900">{urun.urun_adi}</td>
+                  <td className="px-6 py-4 text-sm font-medium text-gray-900">
+                    <span className="block break-words">{urun.urun_adi}</span>
+                    {urun.aciklama?.trim()
+                      ? <span className="mt-1 line-clamp-2 max-w-sm text-xs font-normal text-gray-600">{urun.aciklama}</span>
+                      : <span className="mt-1 inline-block rounded-full bg-amber-100 px-2 py-0.5 text-xs font-normal text-amber-900">Açıklama yok</span>}
+                  </td>
                   <td className="px-6 py-4 text-sm text-gray-600">{urun.kategoriler?.kategori_adi}</td>
                   <td className="px-6 py-4 text-sm text-gray-600">{urun.markalar?.marka_adi}</td>
                   <td className="px-6 py-4 text-sm whitespace-nowrap">
@@ -577,14 +582,18 @@ export default function UrunlerYonetim() {
                 </div>
 
                 <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-2">Açıklama</label>
+                  <label htmlFor="urun-aciklama" className="block text-sm font-medium text-gray-700 mb-2">Açıklama</label>
+                  {/* Üst sınır sunucudaki admin_save_product sınırıyla aynıdır; 500'den uzun metinler de düzenlenebilir. */}
                   <textarea
+                    id="urun-aciklama"
                     value={formData.aciklama}
                     onChange={(e) => setFormData({ ...formData, aciklama: e.target.value })}
-                    rows={3}
-                    maxLength={500}
-                    className="w-full px-4 py-2 border rounded-lg focus:ring-2 focus:ring-emerald-700"
+                    rows={8}
+                    maxLength={10000}
+                    placeholder="Bu ürünün açıklaması yok"
+                    className="w-full resize-y px-4 py-2 border rounded-lg focus:ring-2 focus:ring-emerald-700"
                   />
+                  <p className="mt-1 text-xs text-gray-500">{formData.aciklama.length} karakter · Ürün sayfasında ve bayi XML&apos;inde görünür. &quot;İyi gelir, tedavi eder&quot; gibi sağlık ifadeleri yazmayın.</p>
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
