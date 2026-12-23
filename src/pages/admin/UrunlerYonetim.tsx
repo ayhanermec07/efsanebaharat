@@ -491,11 +491,11 @@ export default function UrunlerYonetim() {
                       className="h-14 w-14 shrink-0 rounded-md border border-gray-200 bg-white object-contain"
                     />
                   </td>
-                  <td className="px-6 py-4 text-sm font-medium text-gray-900">
+                  <td className="min-w-64 px-6 py-4 text-sm font-medium text-gray-900">
                     <span className="block break-words">{urun.urun_adi}</span>
                     {urun.aciklama?.trim()
                       ? <span className="mt-1 line-clamp-2 max-w-sm text-xs font-normal text-gray-600">{urun.aciklama}</span>
-                      : <span className="mt-1 inline-block rounded-full bg-amber-100 px-2 py-0.5 text-xs font-normal text-amber-900">Açıklama yok</span>}
+                      : <span className="mt-1 inline-block whitespace-nowrap rounded-full bg-amber-100 px-2 py-0.5 text-xs font-normal text-amber-900">Açıklama yok</span>}
                   </td>
                   <td className="px-6 py-4 text-sm text-gray-600">{urun.kategoriler?.kategori_adi}</td>
                   <td className="px-6 py-4 text-sm text-gray-600">{urun.markalar?.marka_adi}</td>
