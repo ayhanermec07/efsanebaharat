@@ -10,3 +10,10 @@ test('fiyatlı tedarikçi XML mağaza alan adından yayınlanmaz', () => {
   assert.match(block[1], /return 404;/)
   assert.ok(!/proxy_pass[^;]*urunler\.xml/.test(conf))
 })
+
+test('bulunamayan dosyanın 404 yanıtı önbelleğe alınmaz', () => {
+  assert.match(conf, /map \$status \$not_found_cache \{\s*404 "no-store";\s*default "";\s*\}/)
+  assert.match(conf, /add_header Cache-Control \$not_found_cache always;/)
+  // Kendi add_header'ı olursa sunucu düzeyindeki başlıkları (no-store dahil) devralmaz.
+  assert.doesNotMatch(conf.match(/location = \/404\.html \{([^}]*)\}/)[1], /add_header/)
+})

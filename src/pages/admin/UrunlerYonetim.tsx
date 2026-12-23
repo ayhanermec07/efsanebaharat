@@ -586,6 +586,7 @@ export default function UrunlerYonetim() {
                   {/* Üst sınır sunucudaki admin_save_product sınırıyla aynıdır; 500'den uzun metinler de düzenlenebilir. */}
                   <textarea
                     id="urun-aciklama"
+                    aria-describedby="urun-aciklama-notu"
                     value={formData.aciklama}
                     onChange={(e) => setFormData({ ...formData, aciklama: e.target.value })}
                     rows={8}
@@ -593,7 +594,7 @@ export default function UrunlerYonetim() {
                     placeholder="Bu ürünün açıklaması yok"
                     className="w-full resize-y px-4 py-2 border rounded-lg focus:ring-2 focus:ring-emerald-700"
                   />
-                  <p className="mt-1 text-xs text-gray-500">{formData.aciklama.length} karakter · Ürün sayfasında ve bayi XML&apos;inde görünür. &quot;İyi gelir, tedavi eder&quot; gibi sağlık ifadeleri yazmayın.</p>
+                  <p id="urun-aciklama-notu" className="mt-1 text-xs text-gray-500">{formData.aciklama.length} karakter · Ürün sayfasında ve bayi XML&apos;inde görünür. &quot;İyi gelir, tedavi eder&quot; gibi sağlık ifadeleri yazmayın.</p>
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
