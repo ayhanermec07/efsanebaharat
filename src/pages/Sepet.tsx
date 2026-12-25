@@ -150,6 +150,12 @@ export default function Sepet() {
   const ucretsizKargoKalan = shipping?.freeThreshold && tahminiKargo ? Math.max(0, Math.ceil(shipping.freeThreshold - indirimliToplam)) : 0
   const sepetMesgul = bekleyenStoklar.size > 0
 
+  // Sepet yenilenince satış dışı satır listede de işaretlenir.
+  async function satisDisiUyar(message?: string) {
+    toast.error(message || 'Sepetinizdeki bir ürün artık satışta değil.', { id: 'sepet-satis-disi', duration: 10000 })
+    await sepetiYenile()
+  }
+
   async function handleOdemeYap() {
     if (!user || !musteriData) {
       toast.error('Ödeme yapmak için giriş yapmalısınız')
@@ -190,6 +196,7 @@ export default function Sepet() {
       if (!review) {
         const response=await invokePayment(attempt,paymentMethod,undefined,true)
         if(response.review_id&&response.expires_at&&response.snapshot){setReview({review_id:response.review_id,expires_at:response.expires_at,snapshot:response.snapshot});setReviewAccepted(false);return}
+        if (response.error?.code === 'PRODUCT_UNAVAILABLE') { await satisDisiUyar(response.error.message); return }
         toast.error(response.error?.message||'Sipariş bilgileri alınamadı. Lütfen tekrar deneyin.');return
       }
       if(!reviewAccepted){toast.error('Sipariş bilgilerini okuyup teyit edin.');return}
@@ -219,6 +226,12 @@ export default function Sepet() {
         storeAttempt(null, paymentMethod)
       }
       if (code === 'CART_VERSION_MISMATCH') await sepetiYenile()
+      if (code === 'PRODUCT_UNAVAILABLE') {
+        setReview(null)
+        setReviewAccepted(false)
+        await satisDisiUyar(response.error?.message)
+        return
+      }
       if (code === 'DELIVERY_CONTACT_REQUIRED') {
         toast.error('Ödemeden önce hesabınızda ad soyad, teslimat adresi ve telefon numarası girin.')
         navigate('/hesabim')
@@ -344,6 +357,8 @@ export default function Sepet() {
               const minMiktar = item.min_siparis_miktari || 1
               const stokId = item.stok_varyant_id
               const bekliyor = bekleyenStoklar.has(stokId) || bekleyenStoklar.has('*')
+              // Pasif ürünün adı müşteriye okunamaz (RLS); adsız satır satış dışı demektir.
+              const satisDisi = !item.urun_adi
 
               return (
                 <article key={stokId} aria-busy={bekliyor} className="rounded-lg border border-zinc-200 bg-white p-3 shadow-sm sm:p-4">
@@ -353,7 +368,7 @@ export default function Sepet() {
                         <SiteImage variant="thumb" src={item.gorsel_url} alt={item.urun_adi} className="h-full w-full object-cover" />
                       ) : (
                         <div className="flex h-full w-full items-center justify-center bg-orange-100 text-2xl font-bold text-orange-700">
-                          {item.urun_adi.charAt(0)}
+                          {item.urun_adi.charAt(0) || '?'}
                         </div>
                       )}
                     </div>
@@ -361,7 +376,8 @@ export default function Sepet() {
                     <div className="min-w-0">
                       <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
                         <div className="min-w-0">
-                          <h2 className="break-words text-base font-bold text-zinc-950 sm:text-lg">{displayName(item.urun_adi)}</h2>
+                          <h2 className="break-words text-base font-bold text-zinc-950 sm:text-lg">{satisDisi ? 'Bu ürün artık satışta değil' : displayName(item.urun_adi)}</h2>
+                          {satisDisi && <p className="mt-1 text-sm font-semibold text-red-600">Siparişe devam etmek için sepetten çıkarın.</p>}
                           <p className="mt-1 text-sm font-semibold text-zinc-500">
                             {akilliBirimGoster(item.birim_adedi || 1, item.birim_adedi_turu || item.birim_turu)}
                           </p>
@@ -377,7 +393,7 @@ export default function Sepet() {
                           <button
                             type="button"
                             onClick={() => { void miktarGuncelle(stokId, Math.max(minMiktar, item.miktar - 1)) }}
-                            disabled={bekliyor || item.miktar <= minMiktar}
+                            disabled={bekliyor || satisDisi || item.miktar <= minMiktar}
                             className="grid h-10 w-10 place-items-center rounded-lg border border-zinc-200 bg-white text-zinc-800 disabled:opacity-40"
                             aria-label="Miktarı azalt"
                           >
@@ -386,13 +402,13 @@ export default function Sepet() {
                           <QuantityInput
                             value={item.miktar}
                             min={minMiktar}
-                            disabled={bekliyor}
+                            disabled={bekliyor || satisDisi}
                             onCommit={(next) => miktarGuncelle(stokId, next)}
                           />
                           <button
                             type="button"
                             onClick={() => { void miktarGuncelle(stokId, item.miktar + 1) }}
-                            disabled={bekliyor}
+                            disabled={bekliyor || satisDisi}
                             className="grid h-10 w-10 place-items-center rounded-lg border border-zinc-200 bg-white text-zinc-800 disabled:opacity-40"
                             aria-label="Miktarı artır"
                           >
