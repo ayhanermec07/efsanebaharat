@@ -333,8 +333,9 @@ export default function UrunlerYonetim() {
       const data = stokRes.data || []
       setStoklar(data.length > 0 ? data.map(s => {
         const birimTuru = kisaBirim(s.birim_turu)
+        // Kg satırı gram kaynağının birimiyle kayıtlı olabilir; formda her zaman kg'dir.
         // Stok birimi yoksa birim türüne göre belirle
-        const stokBirimi = s.stok_birimi ? kisaBirim(s.stok_birimi) : (birimTuru === 'adet' ? 'adet' : birimTuru === 'kg' ? 'kg' : 'gr')
+        const stokBirimi = birimTuru === 'kg' ? 'kg' : s.stok_birimi ? kisaBirim(s.stok_birimi) : (birimTuru === 'adet' ? 'adet' : 'gr')
         const fiyatBilgisi = fiyatRes.prices?.get(s.id)
         return {
           id: s.id,
@@ -788,6 +789,7 @@ export default function UrunlerYonetim() {
                             } else if (yeniBirim === 'kg') {
                               newStoklar[index].stok_birimi = 'kg'
                               newStoklar[index].birim_adedi = 1
+                              newStoklar[index].stok_miktari = 0
                             } else if (yeniBirim === 'gr') {
                               // GR seçildiğinde, eğer stok birimi adet ise gr yap
                               if (newStoklar[index].stok_birimi === 'adet') {
@@ -823,9 +825,9 @@ export default function UrunlerYonetim() {
                         />
                         <input
                           type="number"
-                          placeholder="Miktar"
+                          placeholder={stok.birim_turu === 'kg' ? 'Gramdan' : 'Miktar'}
                           aria-label={`${satirNo}. seçenek stok miktarı`}
-                          value={stok.stok_miktari || ''}
+                          value={stok.birim_turu === 'kg' ? '' : stok.stok_miktari || ''}
                           onChange={(e) => {
                             const val = e.target.value === '' ? 0 : parseFloat(e.target.value)
                             const yeniMiktar = isNaN(val) ? 0 : val
@@ -839,7 +841,7 @@ export default function UrunlerYonetim() {
                             updateStok(index, 'stok_miktari', yeniMiktar)
                           }}
                           required
-                          disabled={xmlKilitli}
+                          disabled={xmlKilitli || stok.birim_turu === 'kg'}
                           step="0.001"
                           min={xmlKilitli ? 0 : stok.birim_turu === stok.stok_birimi ? (stok.birim_adedi || 0) : 0}
                           className="min-w-0 min-h-10 px-2 py-1 border rounded text-sm disabled:bg-gray-100"
