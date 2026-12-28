@@ -44,6 +44,7 @@ interface XMLImportRun {
     xml_sha256: string
     total_items: number
     plan_summary: { create?: number, update?: number, unchanged?: number, conflict?: number, invalid?: number }
+    missing_result?: { status: 'none' | 'closed' | 'blocked' | 'skipped' | 'failed', count?: number, limit?: number, codes?: string[] } | null
     pending_count: number
     applied_count: number
     skipped_count: number
@@ -1013,6 +1014,22 @@ export default function XMLYonetim() {
                                 <p className="text-lg font-semibold text-red-700">{importRun.failed_terminal_count}</p>
                             </div>
                         </div>
+
+                        {importRun.missing_result?.status === 'closed' && (
+                            <p className="mt-3 rounded-lg bg-blue-50 p-3 text-sm text-blue-900 break-words">
+                                Muhasebe XML'inden çıktığı için satışa kapatılan ürün: {importRun.missing_result.count} ({importRun.missing_result.codes?.join(', ')}). XML'e stoklu dönerse otomatik açılır.
+                            </p>
+                        )}
+                        {(importRun.missing_result?.status === 'blocked' || importRun.missing_result?.status === 'failed') && (
+                            <p role="alert" className="mt-3 flex items-start gap-2 rounded-lg bg-yellow-50 p-3 text-sm text-yellow-900">
+                                <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+                                <span className="min-w-0 break-words">
+                                    {importRun.missing_result.status === 'blocked'
+                                        ? `Muhasebe XML'inde ${importRun.missing_result.count} ürün eksik; güvenlik sınırı ${importRun.missing_result.limit}. Dosya eksik gelmiş olabilir, hiçbir ürün kapatılmadı. Ürünler gerçekten silindiyse Ürün Yönetimi'nden elle kapatın.`
+                                        : "Muhasebe XML'inden çıkan ürünler denetlenemedi; ürün ve stok aktarımı etkilenmedi."}
+                                </span>
+                            </p>
+                        )}
 
                         {runChanges.length > 0 && (
                             <div className="mt-4">
