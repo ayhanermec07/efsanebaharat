@@ -443,3 +443,26 @@ test('kargo kuyruğu bekleyen reddedilen iptal kayıtlarını dışlar ve geçmi
   expect((await state(rejected.id)).odeme_durumu).toBe('reddedildi')
   await overflow(page)
 })
+
+test('XML listesinden kaldırılan ürün satışta kalır', async ({ page }, testInfo) => {
+  ok(await service.from('urun_stoklari').update({ xml_export: true }).eq('id', stockId), 'XML işareti')
+  await page.route('**/rest/v1/xml_import_runs?*', route => route.fulfill({ json: {
+    id: crypto.randomUUID(), correlation_id: 'deneme', source_key: 'default', status: 'completed', xml_sha256: 'a'.repeat(64),
+    total_items: 1, plan_summary: {}, missing_result: { status: 'closed', count: 1, codes: ['URN000001'] }, pending_count: 0,
+    applied_count: 0, skipped_count: 1, failed_retryable_count: 0, failed_terminal_count: 0, checkpoint_seq: 1,
+    created_at: new Date().toISOString(), completed_at: new Date().toISOString(),
+  } }))
+  await page.goto('/admin/xml-yonetim')
+  await expect(page.getByText('URN000001')).toBeVisible()
+  const row = page.getByRole('row').filter({ hasText: `${prefix} Sipariş ürünü` })
+  const button = row.getByRole('button', { name: /listeden kaldır/ })
+  await button.scrollIntoViewIfNeeded()
+  await expect(button).toBeInViewport({ ratio: 1 })
+  await overflow(page)
+  await page.screenshot({ path: testInfo.outputPath('xml-liste.png') })
+  await button.click()
+  await expect(row).toHaveCount(0)
+  const saved = await service.from('urun_stoklari').select('xml_export, aktif_durum').eq('id', stockId).single()
+  ok(saved, 'Kalıcı XML işareti')
+  expect(saved.data).toEqual({ xml_export: false, aktif_durum: true })
+})

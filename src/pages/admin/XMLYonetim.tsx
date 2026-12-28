@@ -3,7 +3,7 @@ import MediaTransferStatus from '../../components/admin/MediaTransferStatus'
 import XmlOrderOptionsPanel from '../../components/admin/XmlOrderOptionsPanel'
 import { useEffect, useState, useCallback } from 'react'
 import { supabase } from '../../lib/supabase'
-import { FileCode, RefreshCw, Download, Copy, Check, Key, Eye, EyeOff, Package, CheckCircle, XCircle, AlertTriangle, Activity, UploadCloud, Power } from 'lucide-react'
+import { FileCode, RefreshCw, Download, Copy, Check, Key, Eye, EyeOff, Package, CheckCircle, XCircle, AlertTriangle, Activity, UploadCloud, Power, Trash2 } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { generateXMLContent, downloadXML, generateSecureToken, copyToClipboard, XMLProduct } from '../../utils/xmlGenerator'
 import { fetchInBatches } from '../../utils/supabaseBatch'
@@ -148,6 +148,7 @@ export default function XMLYonetim() {
     const [generating, setGenerating] = useState(false)
     const [xmlSettings, setXmlSettings] = useState<any>(null)
     const [selectedProducts, setSelectedProducts] = useState<SelectedProduct[]>([])
+    const [removingIds, setRemovingIds] = useState<string[]>([])
     const [showToken, setShowToken] = useState(false)
     const [copied, setCopied] = useState(false)
     const [lastGeneratedXML, setLastGeneratedXML] = useState<string | null>(null)
@@ -186,6 +187,28 @@ export default function XMLYonetim() {
         } catch (error) {
             setFeedCheck({ state: 'error', message: error instanceof Error ? error.message : 'XML alınamadı' })
         }
+    }
+
+    // Yalnız XML işareti kalkar; ürün sitede satışta kalır.
+    async function handleRemoveFromXml(product: SelectedProduct) {
+        if (!confirm(`"${product.urun_adi}" bayi XML'inden kaldırılsın mı? Ürün sitede satışta kalır.`)) return
+
+        setRemovingIds(ids => [...ids, product.id])
+        const { data, error } = await supabase
+            .from('urun_stoklari')
+            .update({ xml_export: false })
+            .eq('id', product.id)
+            .select('id')
+
+        if (error || !data?.length) {
+            console.error('XML listesinden kaldırma hatası:', error)
+            toast.error('Ürün listeden kaldırılamadı')
+        } else {
+            setSelectedProducts(products => products.filter(item => item.id !== product.id))
+            setFeedCheck({ state: 'idle' })
+            toast.success(`${product.urun_adi} XML listesinden kaldırıldı`)
+        }
+        setRemovingIds(ids => ids.filter(id => id !== product.id))
     }
 
     const loadData = useCallback(async () => {
@@ -1245,8 +1268,8 @@ export default function XMLYonetim() {
                     Seçili ürünler (toplam {selectedProducts.length} adet) yalnızca aşağıdaki güvenli bağlantı ile çekilebilir. Bağlantıyı sadece yetkilendirdiğiniz XML müşterileriyle paylaşın.
                 </p>
 
-                <div className="flex items-center gap-3">
-                    <div className="flex-1 min-w-0 bg-gray-100 rounded-lg px-4 py-3 font-mono text-sm text-gray-700 overflow-hidden text-ellipsis whitespace-nowrap border border-gray-200" title={exportUrl || 'Önce XML anahtarı oluşturun'}>
+                <div className="flex flex-wrap items-center gap-3">
+                    <div className="w-full min-w-0 bg-gray-100 lg:w-auto lg:flex-1 rounded-lg px-4 py-3 font-mono text-sm text-gray-700 overflow-hidden text-ellipsis whitespace-nowrap border border-gray-200" title={exportUrl || 'Önce XML anahtarı oluşturun'}>
                         {exportUrl || 'Önce XML anahtarı oluşturun'}
                     </div>
                     <button
@@ -1309,7 +1332,7 @@ export default function XMLYonetim() {
                     </div>
                 ) : (
                     <div className="overflow-x-auto">
-                        <table className="w-full">
+                        <table className="w-full min-w-[800px]">
                             <thead className="bg-gray-50 border-b">
                                 <tr>
                                     <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase">Görsel</th>
@@ -1319,6 +1342,7 @@ export default function XMLYonetim() {
                                     <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase">Stok</th>
                                     <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase">Kategori</th>
                                     <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase">Marka</th>
+                                    <th className="sticky right-0 bg-gray-50 px-3 py-3 text-right text-xs font-medium text-gray-500 uppercase">İşlem</th>
                                 </tr>
                             </thead>
                             <tbody className="divide-y">
@@ -1347,6 +1371,19 @@ export default function XMLYonetim() {
                                         </td>
                                         <td className="px-4 py-3 text-sm text-gray-600">{product.kategori_adi}</td>
                                         <td className="px-4 py-3 text-sm text-gray-600">{product.marka_adi}</td>
+                                        <td className="sticky right-0 bg-white px-3 py-3 text-right">
+                                            <button
+                                                type="button"
+                                                onClick={() => handleRemoveFromXml(product)}
+                                                disabled={removingIds.includes(product.id)}
+                                                aria-label={`${product.urun_adi} ürününü listeden kaldır`}
+                                                className="inline-flex min-h-11 items-center gap-2 whitespace-nowrap rounded-lg border border-red-200 px-3 text-sm font-medium text-red-700 transition hover:bg-red-50 disabled:opacity-50"
+                                            >
+                                                <Trash2 className="h-4 w-4 shrink-0" />
+                                                <span className="hidden sm:inline">Listeden kaldır</span>
+                                                <span className="sm:hidden">Kaldır</span>
+                                            </button>
+                                        </td>
                                     </tr>
                                 ))}
                             </tbody>
