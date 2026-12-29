@@ -1,406 +1,194 @@
-import { SiteImage } from './SiteImage'
-import { Link, NavLink, useNavigate } from 'react-router-dom'
-import { ChevronDown, LayoutDashboard, LogOut, Menu, Search, ShoppingBag, User, X } from 'lucide-react'
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { Link, useLocation, useNavigate } from 'react-router-dom'
+import { ArrowRight, ArrowUpRight, BookOpen, ChevronDown, FileCode, Heart, LayoutDashboard, LogOut, Menu, MessageSquare, Package, Percent, Search, ShoppingBag, Store, TrendingUp, User, X } from 'lucide-react'
 import { useAuth } from '../contexts/AuthContext'
 import { useSepet } from '../contexts/SepetContext'
 import { useTheme } from '../contexts/ThemeContext'
-import { publicSupabase } from '../lib/supabase'
-import { getImageUrl } from '../utils/imageUtils'
-import { loadPublicCatalog, type CatalogCategory } from '../lib/catalog'
-import { buildCategoryTree, loadCategories } from '../lib/category-hierarchy'
-import CategoryNavigation from './CategoryNavigation'
-import CategoryMegaMenu from './CategoryMegaMenu'
-import { formatPrice } from '../lib/currency'
-import AccessibleModal from './admin/AccessibleModal'
-import { displayName, productPath } from '../lib/seo-paths.mjs'
 import { useHasActiveCampaigns } from '../lib/active-campaigns'
-import { freeShippingLabel, useShippingInfo } from '../lib/shipping'
+import { loadPublicCatalog, type CatalogProduct } from '../lib/catalog'
+import { branchCount, loadCategoryCounts } from '../lib/category-counts'
+import { buildCategoryTree, flattenCategoryTree } from '../lib/category-hierarchy'
+import { formatPrice } from '../lib/currency'
+import { useFavorites } from '../lib/favorites'
+import { canSeePrices } from '../lib/price-visibility'
+import { categoryPathMap, displayName, productPath } from '../lib/seo-paths.mjs'
+import { useCategories } from '../lib/use-categories'
+import { getImageUrl } from '../utils/imageUtils'
+import CategoryNavigation from './CategoryNavigation'
+import IconButton from './IconButton'
+import { Flower } from './Motif'
+import { SiteImage } from './SiteImage'
 
-const allNavLinks = [
-  { to: '/en-cok-satan', label: 'En Çok Satanlar' },
-  { to: '/kampanyalar', label: 'Kampanyalar' },
-]
+type Panel = '' | 'Menü' | 'Ara' | 'Kategoriler' | 'Hesabım'
 
 export default function Header() {
   const { user, isAdmin, musteriData, signOut } = useAuth()
   const { logo, siteInfo } = useTheme()
   const { sepetItems, toplamAdet } = useSepet()
-  const [menuOpen, setMenuOpen] = useState(false)
-  const [searchOpen, setSearchOpen] = useState(false)
-  const [searchQuery, setSearchQuery] = useState('')
-  const [searchResults, setSearchResults] = useState<any[]>([])
-  const [searchLoading, setSearchLoading] = useState(false)
-  const [showCategoryMenu, setShowCategoryMenu] = useState(false)
-  const [showUserMenu, setShowUserMenu] = useState(false)
-  const [kategoriler, setKategoriler] = useState<CatalogCategory[]>([])
-  const [categoryLoadError, setCategoryLoadError] = useState(false)
-  const categoryTree = useMemo(() => buildCategoryTree(kategoriler), [kategoriler])
-  const navigate = useNavigate()
+  const { categories, failed, retry } = useCategories()
+  const favorites = useFavorites()
   const hasCampaigns = useHasActiveCampaigns()
-  const shipping = useShippingInfo()
-  const navLinks = allNavLinks.filter(link => link.to !== '/kampanyalar' || hasCampaigns)
+  const [panel, setPanel] = useState<Panel>('')
+  const dialog = useRef<HTMLDialogElement>(null)
+  const location = useLocation()
 
-  const headerRef = useRef<HTMLElement>(null)
-  const searchInputRef = useRef<HTMLInputElement>(null)
-  const searchToggleRef = useRef<HTMLButtonElement>(null)
-  const categoryToggleRef = useRef<HTMLButtonElement>(null)
+  const tree = useMemo(() => buildCategoryTree(categories), [categories])
+  const paths = useMemo(() => categoryPathMap(categories), [categories])
+  const shortcuts = useMemo(() => {
+    const preferred = ['baharatlar', 'bitki çayları'].flatMap(name => tree.filter(node => node.category.kategori_adi.toLocaleLowerCase('tr') === name))
+    return (preferred.length ? preferred : tree.slice(0, 2)).map(node => node.category)
+  }, [tree])
 
+  useEffect(() => { setPanel('') }, [location])
   useEffect(() => {
-    const header = headerRef.current
-    if (!header) return
-    const measure = () => document.documentElement.style.setProperty('--store-header-height', `${header.getBoundingClientRect().height}px`)
-    measure()
-    const observer = new ResizeObserver(measure)
-    observer.observe(header)
-    return () => { observer.disconnect(); document.documentElement.style.removeProperty('--store-header-height') }
-  }, [])
+    const element = dialog.current
+    if (!element) return
+    if (panel) {
+      if (!element.open) element.showModal()
+      // showModal odağı ilk düğmeye verir; arama penceresinde yazı kutusu beklenir.
+      element.querySelector<HTMLInputElement>('input[type="search"]')?.focus()
+      element.scrollTop = 0
+    } else if (element.open) element.close()
+  }, [panel])
 
-  const searchContainerRef = useRef<HTMLDivElement>(null)
-  const categoryMenuRef = useRef<HTMLDivElement>(null)
-  const userMenuRef = useRef<HTMLDivElement>(null)
-  const searchTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null)
-  const searchRequestRef = useRef(0)
-
-  useEffect(() => {
-    loadKategoriler()
-  }, [])
-
-  useEffect(() => {
-    function handleClickOutside(e: MouseEvent) {
-      if (searchContainerRef.current && !searchContainerRef.current.contains(e.target as Node) && !searchToggleRef.current?.contains(e.target as Node)) {
-        setSearchResults([])
-        setSearchOpen(false)
-      }
-      if (categoryMenuRef.current && !categoryMenuRef.current.contains(e.target as Node)) setShowCategoryMenu(false)
-      if (userMenuRef.current && !userMenuRef.current.contains(e.target as Node)) setShowUserMenu(false)
-    }
-    function handleKeyDown(e: KeyboardEvent) {
-      if (e.key === 'Escape') {
-        if (document.getElementById('header-category-tree')?.contains(document.activeElement)) categoryToggleRef.current?.focus()
-        if (searchContainerRef.current?.contains(document.activeElement) && window.innerWidth < 1024) searchToggleRef.current?.focus()
-        setSearchOpen(false)
-        setSearchResults([])
-        setShowCategoryMenu(false)
-        setShowUserMenu(false)
-        setMenuOpen(false)
-      }
-    }
-    document.addEventListener('mousedown', handleClickOutside)
-    document.addEventListener('keydown', handleKeyDown)
-    return () => {
-      document.removeEventListener('mousedown', handleClickOutside)
-      document.removeEventListener('keydown', handleKeyDown)
-      if (searchTimeoutRef.current) clearTimeout(searchTimeoutRef.current)
-    }
-  }, [])
-
-  async function loadKategoriler() {
-    setCategoryLoadError(false)
-    try {
-      setKategoriler(await loadCategories(publicSupabase, true))
-    } catch {
-      setCategoryLoadError(true)
-    }
-  }
-
-  async function performSearch(query: string) {
-    const searchTerm = query.trim()
-    if (searchTerm.length < 2) {
-      setSearchResults([])
-      setSearchLoading(false)
-      return
-    }
-
-    const requestId = ++searchRequestRef.current
-    setSearchLoading(true)
-    try {
-      // Tek sunucu isteği: ad/açıklama/kategori/marka araması, sıralama ve
-      // yalnız izinli satış satırı fiyatı public-catalog içinde hesaplanır.
-      const page = await loadPublicCatalog({ q: searchTerm, limit: 6 })
-      if (requestId !== searchRequestRef.current) return
-      setSearchResults(page.urunler.map((urun) => ({
-        ...urun,
-        ilkStok: urun.urun_stoklari[0] || null,
-        kategoriAdi: urun.kategoriler?.kategori_adi,
-      })))
-    } catch (error) {
-      if (requestId !== searchRequestRef.current) return
-      console.error('Arama hatası:', error)
-      setSearchResults([])
-    } finally {
-      if (requestId === searchRequestRef.current) setSearchLoading(false)
-    }
-  }
-
-  function handleSearchSubmit(e: React.FormEvent) {
-    e.preventDefault()
-    const query = searchQuery.trim()
-    if (!query) return
-
-    navigate(`/urunler?q=${encodeURIComponent(query)}`)
-    setSearchQuery('')
-    setSearchResults([])
-    setSearchOpen(false)
-    setMenuOpen(false)
-  }
-
-  function handleSearchChange(value: string) {
-    setSearchQuery(value)
-    setSearchOpen(true)
-    if (searchTimeoutRef.current) {
-      clearTimeout(searchTimeoutRef.current)
-    }
-    if (value.trim().length < 2) {
-      setSearchResults([])
-      setSearchLoading(false)
-      return
-    }
-    setSearchLoading(true)
-    searchTimeoutRef.current = setTimeout(() => {
-      performSearch(value)
-    }, 250)
-  }
-
-  const closeMenus = useCallback(() => {
-    setMenuOpen(false)
-    setSearchOpen(false)
-    setShowCategoryMenu(false)
-    setShowUserMenu(false)
-    setSearchResults([])
-  }, [])
-
+  const customer = musteriData?.musteri_tipi
+  const admin = isAdmin || customer === 'admin'
   const cartCount = toplamAdet || sepetItems.length
-  const canAccessAdmin = isAdmin || musteriData?.musteri_tipi === 'admin'
+  const accountLinks = user ? [
+    { to: '/hesabim', label: 'Hesabım ve siparişler', icon: Package },
+    { to: '/sorularim', label: 'Sorularım', icon: MessageSquare },
+    ...(customer === 'bayi' ? [{ to: '/bayi-panel', label: 'Bayi paneli', icon: Store }] : []),
+    ...(customer === 'xml_musteri' ? [{ to: '/xml-siparis', label: 'XML siparişi oluştur', icon: FileCode }, { to: '/xml-siparislerim', label: 'XML siparişlerim', icon: Package }] : []),
+    ...(admin ? [{ to: '/admin', label: 'Yönetim paneli', icon: LayoutDashboard }] : []),
+  ] : []
+  const href = (id: string) => paths.get(id) ?? `/urunler?kategori=${id}`
+  const close = () => setPanel('')
+  const retryButton = <button type="button" onClick={retry} className="link min-h-11">Kategoriler yüklenemedi. Tekrar dene</button>
 
-  return (
-    <header ref={headerRef} className="sticky top-0 z-40 border-b border-brand-line bg-brand-paper">
-      <div className="site-primary-bg px-4 py-1 text-center text-[10px] font-medium uppercase tracking-[0.14em] text-white">
-        {shipping?.freeThreshold ? `${freeShippingLabel(shipping.freeThreshold)} siparişlerde kargo ücretsiz` : 'Sofranıza bir tutam lezzet'}
+  return <header className="siteHeader">
+    <div className="wrap flex items-center justify-between">
+      <div className="flex lg:hidden">
+        <IconButton label="Menüyü aç" onClick={() => setPanel('Menü')}><Menu /></IconButton>
+        <IconButton label="Ürün ara" onClick={() => setPanel('Ara')}><Search /></IconButton>
       </div>
-      <div className="w-full px-4 sm:px-6 lg:px-8">
-        <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 gap-y-1 py-2 lg:grid-cols-[auto_minmax(0,1fr)_minmax(180px,220px)_auto] xl:grid-cols-[auto_minmax(0,1fr)_minmax(200px,360px)_auto] lg:gap-x-5 lg:py-3">
-          <Link to="/" className="order-1 flex min-w-0 max-w-full items-center justify-self-start" onClick={closeMenus}>
-            <SiteImage variant="thumb" loading="eager" fetchPriority="high"
-              src={logo.url ?? undefined}
-              alt={`${siteInfo.siteName} ana sayfa`}
-              sizes={`${logo.width}px`}
-              style={{ width: logo.width }}
-              className="h-16 max-w-full object-contain object-left lg:h-[70px]"
-            />
-          </Link>
-
-          <nav className="order-3 col-span-full flex min-w-0 items-center justify-between gap-1 lg:order-2 lg:col-span-1 lg:justify-evenly" aria-label="Ana gezinme">
-            <div ref={categoryMenuRef} onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) setShowCategoryMenu(false) }}>
-              <button ref={categoryToggleRef} type="button" onClick={() => { setShowCategoryMenu(value => !value); setSearchOpen(false); setShowUserMenu(false) }} aria-expanded={showCategoryMenu} aria-controls="header-category-tree" className={`flex min-h-11 items-center gap-1 rounded-lg px-1 py-2 text-sm font-semibold text-brand-ink decoration-2 underline-offset-[6px] transition sm:px-3 sm:text-base lg:px-2 xl:px-3 xl:text-[17px] ${showCategoryMenu ? 'underline' : 'hover:bg-brand-soft'}`}>
-                Kategoriler <ChevronDown className={`h-4 w-4 transition-transform motion-reduce:transition-none ${showCategoryMenu ? 'rotate-180' : ''}`} aria-hidden="true" />
-              </button>
-              {showCategoryMenu && <CategoryMegaMenu nodes={categoryTree} error={categoryLoadError} onRetry={loadKategoriler} onNavigate={closeMenus} />}
-            </div>
-            {navLinks.map(link => <NavLink key={link.to} to={link.to} onClick={closeMenus} className={({ isActive }) => `flex min-h-11 items-center whitespace-nowrap rounded-lg px-1 py-2 text-sm font-semibold text-brand-ink decoration-2 underline-offset-[6px] transition sm:px-3 sm:text-base lg:px-2 xl:px-3 xl:text-[17px] ${isActive ? 'underline' : 'hover:bg-brand-soft'}`}>{link.label}</NavLink>)}
-          </nav>
-
-          <div className="order-2 flex shrink-0 items-center gap-1 lg:order-4 lg:gap-2">
-            <button ref={searchToggleRef} type="button" onClick={() => { setSearchOpen(value => !value); setShowCategoryMenu(false); requestAnimationFrame(() => { if (searchInputRef.current?.getClientRects().length) searchInputRef.current.focus() }) }} className="shop-icon-button lg:hidden" aria-label="Aramayı aç" aria-expanded={searchOpen} aria-controls="header-search"><Search className="h-5 w-5" aria-hidden="true" /></button>
-            <Link
-              to="/sepet"
-              onClick={closeMenus}
-              className="shop-icon-button relative"
-              aria-label="Sepet"
-            >
-              <ShoppingBag className="h-5 w-5" aria-hidden="true" />
-              {cartCount > 0 && (
-                <span className="site-secondary-bg absolute -right-1 -top-1 flex h-5 min-w-5 items-center justify-center rounded-full px-1 text-[11px] font-bold text-white">
-                  {cartCount}
-                </span>
-              )}
-            </Link>
-
-            {user ? (
-              <div ref={userMenuRef} className="relative hidden lg:block">
-                <button
-                  type="button"
-                  onClick={() => setShowUserMenu((value) => !value)}
-                  aria-expanded={showUserMenu}
-                  className="shop-btn-secondary gap-2 px-3"
-                >
-                  <User className="h-5 w-5" />
-                  Hesabım
-                </button>
-                {showUserMenu && (
-                  <div className="absolute right-0 mt-2 w-48 overflow-hidden rounded-lg border border-zinc-200 bg-white shadow-xl">
-                    <Link to="/hesabim" onClick={closeMenus} className="block px-4 py-3 text-sm text-zinc-700 hover:bg-zinc-50">
-                      Profilim
-                    </Link>
-                    <Link to="/sorularim" onClick={closeMenus} className="block px-4 py-3 text-sm text-zinc-700 hover:bg-zinc-50">
-                      Sorularım
-                    </Link>
-                    {musteriData?.musteri_tipi === 'bayi' && <Link to="/bayi-panel" onClick={closeMenus} className="block px-4 py-3 text-sm hover:bg-brand-soft">Bayi Paneli</Link>}
-                    {musteriData?.musteri_tipi === 'xml_musteri' && <><Link to="/xml-siparis" onClick={closeMenus} className="block px-4 py-3 text-sm hover:bg-brand-soft">XML Sipariş</Link><Link to="/xml-siparislerim" onClick={closeMenus} className="block px-4 py-3 text-sm hover:bg-brand-soft">Siparişlerim</Link></>}
-                    {canAccessAdmin && <Link to="/admin" onClick={closeMenus} className="block px-4 py-3 text-sm hover:bg-brand-soft">Yönetim Paneli</Link>}
-                    <button
-                      type="button"
-                      onClick={() => {
-                        closeMenus()
-                        signOut()
-                      }}
-                      className="block w-full px-4 py-3 text-left text-sm text-zinc-700 hover:bg-zinc-50"
-                    >
-                      Çıkış Yap
-                    </button>
-                  </div>
-                )}
-              </div>
-            ) : (
-              <Link to="/giris" onClick={closeMenus} className="shop-icon-button hidden lg:inline-flex" aria-label="Giriş yap">
-                <User className="h-5 w-5" aria-hidden="true" />
-              </Link>
-            )}
-
-            <button
-              type="button"
-              onClick={() => setMenuOpen((value) => !value)}
-              className="shop-icon-button lg:hidden"
-              aria-label={menuOpen ? 'Menüyü kapat' : 'Menüyü aç'}
-              aria-expanded={menuOpen}
-              aria-controls={menuOpen ? 'store-mobile-menu' : undefined}
-            >
-              {menuOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
-            </button>
-          </div>
-          <div id="header-search" ref={searchContainerRef} className={`${searchOpen ? 'block' : 'hidden'} relative order-4 col-span-full min-w-0 pb-1 lg:order-3 lg:col-span-1 lg:block lg:pb-0`}>
-            <form onSubmit={handleSearchSubmit} className="relative">
-              <Search className="absolute left-4 top-1/2 -translate-y-1/2 h-5 w-5 text-zinc-400" />
-              <input
-                ref={searchInputRef}
-                type="text"
-                aria-label="Ürün ara"
-                value={searchQuery}
-                onChange={(e) => handleSearchChange(e.target.value)}
-                onFocus={() => setSearchOpen(true)}
-                placeholder="Hangi baharatı arıyorsunuz?"
-                className="shop-input bg-brand-cream py-2 pl-12 pr-20 text-sm"
-              />
-              {searchQuery && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setSearchQuery('')
-                    setSearchResults([])
-                  }}
-                  aria-label="Aramayı temizle"
-                  className="absolute right-16 top-1 flex h-10 w-10 items-center justify-center rounded-lg text-zinc-500 hover:text-zinc-700"
-                >
-                  <X className="h-5 w-5" />
-                </button>
-              )}
-              <button type="submit" className="absolute bottom-1 right-1 top-1 min-h-0 rounded-lg px-3 text-sm font-medium text-emerald-800 transition hover:bg-brand-soft">
-                Ara
-              </button>
-
-              {searchOpen && (searchResults.length > 0 || searchLoading || searchQuery.trim().length >= 2) && (
-                <div className="absolute left-0 right-0 top-full z-50 mt-2 max-h-[min(24rem,45dvh)] overflow-y-auto overscroll-contain rounded-lg border border-zinc-200 bg-white shadow-xl">
-                  {searchLoading ? (
-                    <div className="px-4 py-5 text-center text-sm text-zinc-500">Aranıyor...</div>
-                  ) : searchResults.length > 0 ? (
-                    <div className="divide-y divide-zinc-100">
-                      {searchResults.map((urun) => (
-                        <button
-                          key={urun.id}
-                          type="button"
-                          onClick={() => {
-                            navigate(productPath(urun))
-                            closeMenus()
-                          }}
-                          className="flex w-full items-center gap-3 px-4 py-3 text-left transition hover:bg-zinc-50"
-                        >
-                          <div className="h-12 w-12 shrink-0 overflow-hidden rounded-lg bg-zinc-100">
-                            {urun.ana_gorsel_url ? (
-                              <SiteImage variant="thumb" src={getImageUrl(urun.ana_gorsel_url)} alt={urun.urun_adi} className="h-full w-full object-contain" />
-                            ) : (
-                              <div className="site-primary-bg flex h-full w-full items-center justify-center text-white">{urun.urun_adi.charAt(0)}</div>
-                            )}
-                          </div>
-                          <div className="min-w-0 flex-1">
-                            <div className="truncate text-sm font-semibold text-zinc-900">{displayName(urun.urun_adi)}</div>
-                            {urun.kategoriAdi && <div className="truncate text-xs text-zinc-500">{urun.kategoriAdi}</div>}
-                            {urun.ilkStok && <div className="text-sm font-bold text-amber-700">{formatPrice(Number(urun.ilkStok.fiyat))}</div>}
-                          </div>
-                        </button>
-                      ))}
-                      <div className="bg-zinc-50 px-4 py-2.5 text-center">
-                        <button
-                          type="submit"
-                          className="site-primary-text text-xs font-bold hover:opacity-80"
-                        >
-                          "{searchQuery}" için tüm sonuçları gör &rarr;
-                        </button>
-                      </div>
-                    </div>
-                  ) : (
-                    <div className="px-4 py-5 text-center text-sm text-zinc-500">Ürün bulunamadı</div>
-                  )}
-                </div>
-              )}
-            </form>
-          </div>
-        </div>
-
-        <AccessibleModal open={menuOpen} title="Mobil menü" closeLabel="Menüyü kapat" onClose={closeMenus} className="anadolu-store max-w-md sm:ml-auto sm:mr-0">
-              <div id="store-mobile-menu" className="grid gap-2 pb-2">
-                <p className="shop-eyebrow mb-2">Mutfağınıza ne lazım?</p>
-              {navLinks.map((link) => (
-                <Link key={link.to} to={link.to} onClick={closeMenus} className="rounded-lg px-3 py-3 text-sm font-semibold text-zinc-800 hover:bg-zinc-100">
-                  {link.label}
-                </Link>
-              ))}
-              <div className="rounded-lg bg-zinc-50 p-3">
-                <div className="mb-2 text-xs font-bold uppercase tracking-wide text-zinc-500">Kategoriler</div>
-                <div className="grid gap-1">
-                  {categoryLoadError ? <button type="button" onClick={loadKategoriler} className="min-h-11 px-2 text-left text-sm text-red-700">Kategoriler yüklenemedi. Tekrar dene</button> : <CategoryNavigation nodes={categoryTree} onNavigate={closeMenus} />}
-                </div>
-              </div>
-              {user ? (
-                <>
-                  <div className="rounded-lg border border-zinc-200 bg-zinc-50 p-3">
-                    <div className="min-w-0">
-                      <p className="text-xs font-medium text-zinc-500">Giriş yapılan hesap</p>
-                      <p className="mt-0.5 truncate text-sm font-semibold text-zinc-900">{user.email}</p>
-                    </div>
-                    <Link to="/hesabim" onClick={closeMenus} className="mt-3 flex min-h-10 items-center rounded-lg bg-white px-3 py-2 text-sm font-semibold text-zinc-800 shadow-sm ring-1 ring-zinc-200">
-                      Hesabım
-                    </Link>
-                  </div>
-                  {musteriData?.musteri_tipi === 'bayi' && (
-                    <Link to="/bayi-panel" onClick={closeMenus} className="rounded-lg px-3 py-3 text-sm font-semibold text-zinc-800 hover:bg-zinc-100">
-                      Bayi Paneli
-                    </Link>
-                  )}
-                  {musteriData?.musteri_tipi === 'xml_musteri' && (
-                    <>
-                      <Link to="/xml-siparis" onClick={closeMenus} className="rounded-lg px-3 py-3 text-sm font-semibold text-violet-800 hover:bg-violet-50">XML Sipariş</Link>
-                      <Link to="/xml-siparislerim" onClick={closeMenus} className="rounded-lg px-3 py-3 text-sm font-semibold text-violet-800 hover:bg-violet-50">Siparişlerim</Link>
-                    </>
-                  )}
-                  {canAccessAdmin && (
-                    <Link to="/admin" onClick={closeMenus} className="flex min-h-11 items-center gap-2 rounded-lg bg-amber-50 px-3 py-3 text-sm font-semibold text-amber-900 hover:bg-amber-100">
-                      <LayoutDashboard className="h-5 w-5" />
-                      Yönetim Paneli
-                    </Link>
-                  )}
-                  <button type="button" onClick={() => { closeMenus(); void signOut() }} className="flex min-h-11 items-center gap-2 rounded-lg px-3 py-3 text-left text-sm font-semibold text-zinc-800 hover:bg-zinc-100">
-                    <LogOut className="h-5 w-5" />
-                    Çıkış Yap
-                  </button>
-                </>
-              ) : (
-                <Link to="/giris" onClick={closeMenus} className="shop-btn-primary mt-2">
-                  Giriş Yap
-                </Link>
-              )}
-              </div>
-        </AccessibleModal>
+      <Link to="/" className="brand" style={{ width: logo.width }} aria-label={`${siteInfo.siteName} ana sayfa`}>
+        <SiteImage variant="thumb" loading="eager" src={logo.url ?? undefined} alt={siteInfo.siteName} sizes={`${logo.width}px`} />
+      </Link>
+      <nav className="hidden items-center lg:flex" aria-label="Ana gezinme">
+        <button type="button" className="flex min-h-11 items-center gap-2" aria-haspopup="dialog" onClick={() => setPanel('Kategoriler')}>Kategoriler <ChevronDown size={15} aria-hidden="true" /></button>
+        {shortcuts.map((category, index) => <Link key={category.id} to={href(category.id)} className={`min-h-11 items-center ${index ? 'hidden xl:flex' : 'flex'}`}><span className="max-w-[9.5rem] truncate">{category.kategori_adi}</span></Link>)}
+        {hasCampaigns
+          ? <Link to="/kampanyalar" className="deal flex min-h-11 items-center gap-1"><Percent size={15} aria-hidden="true" />Kampanyalar</Link>
+          : <Link to="/en-cok-satan" className="flex min-h-11 items-center">Çok satanlar</Link>}
+      </nav>
+      <div className="tools flex items-center">
+        <Link to="/tarifler" className="book hidden min-h-11 items-center gap-2 xl:flex"><BookOpen size={19} aria-hidden="true" />Tarif Defteri</Link>
+        <button type="button" className="searchButton hidden min-h-11 items-center gap-2 lg:flex" aria-haspopup="dialog" onClick={() => setPanel('Ara')}><Search size={21} aria-hidden="true" /> Ara</button>
+        {user
+          ? <IconButton label="Hesabım" aria-haspopup="dialog" onClick={() => setPanel('Hesabım')}><User /><i className="dot" /></IconButton>
+          : <Link to="/giris" className="icon" aria-label="Giriş yap" title="Giriş yap"><User /></Link>}
+        <Link to="/favoriler" className="icon fav" aria-label={`Favorilerim, ${favorites.length} ürün`} title="Favorilerim"><Heart fill={favorites.length ? 'currentColor' : 'none'} /></Link>
+        <Link to="/sepet" className="icon" aria-label={`Sepet, ${cartCount} ürün`} title="Sepet"><ShoppingBag />{cartCount > 0 && <b>{cartCount > 99 ? '99+' : cartCount}</b>}</Link>
       </div>
-    </header>
-  )
+    </div>
+    <dialog ref={dialog} onClose={close} onClick={event => { if (event.target === event.currentTarget) close() }} aria-label={panel || 'Pencere'}
+      className={`siteDialog ${panel === 'Kategoriler' ? 'wide' : ''}`}>
+      {panel && <div className="box">
+        <div className="flex items-center justify-between gap-3"><h2>{panel === 'Ara' ? 'Ürün ara' : panel}</h2><IconButton label="Kapat" onClick={close}><X /></IconButton></div>
+        {panel === 'Ara' && <SearchPanel />}
+        {panel === 'Hesabım' && <div className="mt-3">
+          <p className="hint break-words">{user?.email}</p>
+          <AccountRows links={accountLinks} onSignOut={() => { close(); void signOut() }} />
+        </div>}
+        {panel === 'Menü' && <>
+          <div className="quick my-4 grid grid-cols-2 gap-2">
+            {!user && <Link to="/giris"><User size={19} aria-hidden="true" />Giriş yap</Link>}
+            <Link to="/favoriler"><Heart size={19} aria-hidden="true" />Favorilerim</Link>
+            {hasCampaigns && <Link to="/kampanyalar"><Percent size={19} aria-hidden="true" />Kampanyalar</Link>}
+            <Link to="/en-cok-satan"><TrendingUp size={19} aria-hidden="true" />Çok satanlar</Link>
+            <Link to="/tarifler"><BookOpen size={19} aria-hidden="true" />Tarif Defteri</Link>
+          </div>
+          {user && <><span className="label">Hesabım</span><AccountRows links={accountLinks} onSignOut={() => { close(); void signOut() }} /></>}
+          <span className="label mt-5 block">Kategoriler</span>
+          {failed ? retryButton : <CategoryNavigation nodes={tree} onNavigate={close} paths={paths} />}
+          <Link className="row" to="/urunler">Tüm ürünler<ArrowUpRight aria-hidden="true" /></Link>
+          <Link className="row" to="/bize-ulasin">Bize ulaşın<ArrowUpRight aria-hidden="true" /></Link>
+        </>}
+        {panel === 'Kategoriler' && (failed ? retryButton : <CategoryGrid categories={categories} href={href} />)}
+      </div>}
+    </dialog>
+  </header>
+}
+
+function AccountRows({ links, onSignOut }: { links: Array<{ to: string; label: string; icon: typeof User }>; onSignOut: () => void }) {
+  return <>
+    {links.map(({ to, label, icon: Icon }) => <Link key={to} className="row" to={to}><Icon className="!ml-0" aria-hidden="true" />{label}<ArrowUpRight aria-hidden="true" /></Link>)}
+    <button type="button" className="row w-full text-left" onClick={onSignOut}><LogOut className="!ml-0" aria-hidden="true" />Çıkış yap</button>
+  </>
+}
+
+function CategoryGrid({ categories, href }: { categories: Parameters<typeof buildCategoryTree>[0]; href: (id: string) => string }) {
+  const [counts, setCounts] = useState<Map<string, number> | null>(null)
+  useEffect(() => {
+    let active = true
+    loadCategoryCounts().then(value => { if (active) setCounts(value) }, () => { /* Sayı yüklenemezse liste sayısız gösterilir. */ })
+    return () => { active = false }
+  }, [])
+  if (!categories.length) return <p className="py-6" role="status">Kategoriler hazırlanıyor…</p>
+  const total = counts ? [...counts.values()].reduce((sum, value) => sum + value, 0) : 0
+  return <div className="catGrid mt-4 grid gap-x-6 sm:grid-cols-2 lg:grid-cols-3">
+    <div className="catCell"><Link className="row" to="/urunler"><Flower size={16} />Tüm ürünler{total > 0 && <span>{total}</span>}</Link></div>
+    {buildCategoryTree(categories).map(({ category, children }) => <div key={category.id} className="catCell">
+      <Link className="row" to={href(category.id)}><Flower size={16} />{category.kategori_adi}{counts && <span>{branchCount(categories, counts, category.id)}</span>}</Link>
+      {children.length > 0 && <p className="subCats">{flattenCategoryTree(children).map(child => <Link key={child.id} to={href(child.id)}>{child.kategori_adi}</Link>)}</p>}
+    </div>)}
+  </div>
+}
+
+function SearchPanel() {
+  const { isAdmin, musteriData } = useAuth()
+  const navigate = useNavigate()
+  const [query, setQuery] = useState('')
+  const [results, setResults] = useState<CatalogProduct[]>([])
+  const [state, setState] = useState<'loading' | 'ready' | 'error'>('loading')
+  const term = query.trim()
+  const showPrice = canSeePrices({ isAdmin, musteriTipi: musteriData?.musteri_tipi })
+
+  // Boşken öneri, en az iki harfte sunucu araması; eski yanıt yenisinin üstüne yazamaz.
+  const search = term.length >= 2 ? term : ''
+  useEffect(() => {
+    const controller = new AbortController()
+    setState('loading')
+    const timer = setTimeout(() => {
+      loadPublicCatalog({ q: search, limit: search ? 6 : 5 }, controller.signal).then(
+        page => { if (!controller.signal.aborted) { setResults(page.urunler); setState('ready') } },
+        () => { if (!controller.signal.aborted) { setResults([]); setState('error') } },
+      )
+    }, search ? 250 : 0)
+    return () => { clearTimeout(timer); controller.abort() }
+  }, [search])
+
+  return <>
+    <form className="search flex items-center gap-3" role="search" onSubmit={event => { event.preventDefault(); if (term) navigate(`/urunler?q=${encodeURIComponent(term)}`) }}>
+      <Search size={20} aria-hidden="true" />
+      <input type="search" aria-label="Ürün ara" placeholder="Baharat veya bitki çayı ara" value={query} onChange={event => setQuery(event.target.value)} />
+      <button className="icon" aria-label="Sonuçları göster" disabled={!term}><ArrowRight aria-hidden="true" /></button>
+    </form>
+    <span className="label">{search ? 'Sonuçlar' : 'Önerilen ürünler'}</span>
+    <div aria-live="polite" aria-busy={state === 'loading'}>
+      {state === 'loading' && !results.length && <p className="py-6">Aranıyor…</p>}
+      {state === 'error' && <p className="py-6">Arama şu anda yapılamadı. Lütfen tekrar deneyin.</p>}
+      {state === 'ready' && !results.length && <p className="py-6">Bu isimde bir ürün bulamadık.</p>}
+      {results.map(product => {
+        const image = product.ana_gorsel_url || product.urun_gorselleri[0]?.gorsel_url
+        const price = Number(product.urun_stoklari[0]?.fiyat)
+        return <Link key={product.id} className="row hitRow" to={productPath(product)}>
+          <span className="mini">{image ? <SiteImage variant="thumb" src={getImageUrl(image)} alt="" /> : <Flower size={20} />}</span>
+          <span className="min-w-0 flex-1 break-words">{displayName(product.urun_adi)}{showPrice && price > 0 && <small>{formatPrice(price)}</small>}</span>
+          <ArrowUpRight size={18} aria-hidden="true" />
+        </Link>
+      })}
+      {state === 'ready' && search && results.length > 0 && <Link className="more justify-center" to={`/urunler?q=${encodeURIComponent(search)}`}>Tüm sonuçları gör<ArrowRight size={17} aria-hidden="true" /></Link>}
+    </div>
+  </>
 }

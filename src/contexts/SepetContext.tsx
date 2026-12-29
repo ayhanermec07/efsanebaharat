@@ -1,6 +1,7 @@
 /* eslint-disable react-refresh/only-export-components */
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react'
 import toast from 'react-hot-toast'
+import { Link } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
 import { useAuth } from './AuthContext'
 import { getImageUrl } from '../utils/imageUtils'
@@ -209,12 +210,12 @@ export function SepetProvider({ children }: { children: React.ReactNode }) {
         if (existing) return items.map((candidate) => candidate === existing ? { ...candidate, miktar: candidate.miktar + Number(item.miktar) } : candidate)
         return [...items, { ...item, miktar: Number(item.miktar) }]
       })
-      toast.success('Ürün sepete eklendi')
+      toast.success(<span>Ürün sepete eklendi <Link to="/sepet">Sepete git</Link></span>, { id: 'sepete-eklendi' })
       return result
     }
     const result = await runCommand(item.stok_varyant_id, () =>
       supabase.rpc('add_cart_item', { p_stok_varyant_id: item.stok_varyant_id, p_miktar: Number(item.miktar) }))
-    if (result.ok) toast.success('Ürün sepete eklendi')
+    if (result.ok) toast.success(<span>Ürün sepete eklendi <Link to="/sepet">Sepete git</Link></span>, { id: 'sepete-eklendi' })
     return notify(result)
   }
 

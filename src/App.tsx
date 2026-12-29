@@ -3,6 +3,7 @@ import { BrowserRouter as Router, Routes, Route } from 'react-router-dom'
 import { AuthProvider } from './contexts/AuthContext'
 import { SepetProvider } from './contexts/SepetContext'
 import { ThemeProvider } from './contexts/ThemeContext'
+import { Toaster } from 'react-hot-toast'
 import Layout from './components/Layout'
 import SeoManager from './components/SeoManager'
 import OfflineNotice from './components/OfflineNotice'
@@ -20,6 +21,9 @@ const Kayit = lazy(() => import('./pages/Kayit'))
 const Hesabim = lazy(() => import('./pages/Hesabim'))
 const OdemeBasarili = lazy(() => import('./pages/OdemeBasarili'))
 const EnCokSatan = lazy(() => import('./pages/EnCokSatan'))
+const Favoriler = lazy(() => import('./pages/Favoriler'))
+const Tarifler = lazy(() => import('./pages/Tarifler'))
+const Tarif = lazy(() => import('./pages/Tarif'))
 const Kampanyalar = lazy(() => import('./pages/Kampanyalar'))
 const BizeUlasin = lazy(() => import('./pages/BizeUlasin'))
 const Sorularim = lazy(() => import('./pages/Sorularim'))
@@ -55,6 +59,16 @@ function App() {
           <Router>
             <OfflineNotice />
             <SeoManager />
+            <Toaster
+              position="bottom-center"
+              containerStyle={{ bottom: 24, zIndex: 90 }}
+              toastOptions={{
+                duration: 3200,
+                className: 'siteToast',
+                success: { iconTheme: { primary: '#d8b673', secondary: '#32221d' } },
+                error: { duration: 4500, iconTheme: { primary: '#ffb4a2', secondary: '#32221d' } },
+              }}
+            />
             <Suspense fallback={<div role="status" className="flex min-h-screen items-center justify-center px-4 text-sm text-zinc-700">Sayfa yükleniyor…</div>}>
             <Routes>
               {/* Public routes */}
@@ -77,6 +91,9 @@ function App() {
                 <Route path="/odeme-basarisiz" element={<OdemeBasarili />} />
                 <Route path="/en-cok-satan" element={<EnCokSatan />} />
                 <Route path="/kampanyalar" element={<Kampanyalar />} />
+                <Route path="/favoriler" element={<Favoriler />} />
+                <Route path="/tarifler" element={<Tarifler />} />
+                <Route path="/tarif/:slug" element={<Tarif />} />
                 <Route path="/bize-ulasin" element={<BizeUlasin />} />
                 <Route path="/sorularim" element={<Sorularim />} />
                 {legalDocuments.map(document => <Route key={document.path} path={document.path} element={<YasalBilgiler />} />)}

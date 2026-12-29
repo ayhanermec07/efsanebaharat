@@ -21,7 +21,7 @@ export default function Ayarlar() {
     // Tasarım form state
     const [primaryColor, setPrimaryColor] = useState(theme.primaryColor)
     const [secondaryColor, setSecondaryColor] = useState(theme.secondaryColor)
-    const [backgroundColor, setBackgroundColor] = useState(theme.backgroundColor || '#f7f2e8')
+    const [backgroundColor, setBackgroundColor] = useState(theme.backgroundColor || '#fffbf2')
     const [logoWidth, setLogoWidth] = useState(logo.width)
     const [siteName, setSiteName] = useState(siteInfo.siteName)
     const [tagline, setTagline] = useState(siteInfo.tagline)
@@ -35,7 +35,7 @@ export default function Ayarlar() {
     useEffect(() => {
         setPrimaryColor(theme.primaryColor)
         setSecondaryColor(theme.secondaryColor)
-        setBackgroundColor(theme.backgroundColor || '#f7f2e8')
+        setBackgroundColor(theme.backgroundColor || '#fffbf2')
     }, [theme])
 
     useEffect(() => {
@@ -227,7 +227,7 @@ export default function Ayarlar() {
 
     return (
         <div className="space-y-6">
-            <div className="flex items-center justify-between">
+            <div className="flex flex-wrap items-center justify-between gap-x-6">
                 <h1 className="text-2xl font-bold text-gray-900">Ayarlar</h1>
                     <MediaTransferStatus />
             </div>

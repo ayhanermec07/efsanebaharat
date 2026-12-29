@@ -1,0 +1,311 @@
+import { expect, test, type Page } from '@playwright/test'
+
+const origin = `http://127.0.0.1:${process.env.TASARIM_PORT || 4192}`
+const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`
+const now = '2026-10-10T10:00:00Z'
+const categories = [['Baharatlar', null], ['Toz Baharatlar', 1], ['Bitki Çayları', null], ['Kişisel Bakım ve Kozmetik', null]]
+  .map(([name, parent], i) => ({ id: id(i + 1), kategori_adi: name, ust_kategori_id: parent ? id(1) : null, sira_no: i, aktif_durum: true, urun_detay_temasi: null, banner_temasi: null }))
+const photo = `${origin}/qa-product.svg`
+const names = ['PUL BİBER', 'ZERDEÇAL TOZ', 'KARIŞIK BİTKİ ÇAYI UZUN İSİMLİ PAKETLİ ÜRÜN 250 GR', 'GONCA GÜL', 'KEKİK YAPRAK', 'SUMAK', 'IHLAMUR', 'GÜL SUYU']
+const stocks = names.flatMap((_, i) => [1, 2].slice(0, i ? 1 : 2).map(size => ({ id: id(100 + i * 10 + size), urun_id: id(50 + i), birim_turu: 'gr', birim_adedi: size * 250, birim_adedi_turu: 'gr',
+  fiyat: 100 * size + i, stok_miktari: 50, min_siparis_miktari: 1, stok_grubu: 'hepsi', aktif_durum: true })))
+const products = names.map((name, i) => ({ id: id(50 + i), urun_adi: name, kategori_id: id(i % 3 === 2 ? 3 : 2), marka_id: null, aktif_durum: true, aciklama: 'Örnek ürün açıklaması.',
+  ana_gorsel_url: i === 3 ? null : photo, kategoriler: categories[i % 3 === 2 ? 2 : 1], markalar: null, urun_stoklari: stocks.filter(stock => stock.urun_id === id(50 + i)),
+  urun_gorselleri: i === 3 ? [] : [{ id: id(80 + i), urun_id: id(50 + i), gorsel_url: photo, sira_no: 0 }] }))
+const campaign = { id: id(5), kod: 'DENEME10', ad: 'Örnek kampanya', aktif: true, kapsam: 'kategori', kategori_id: id(1), indirim_tipi: 'yuzde', indirim_degeri: 10, min_sepet_tutari: 0, hedef_grup: 'hepsi',
+  baslangic_tarihi: '2026-01-01T00:00:00Z', bitis_tarihi: '2099-01-01T00:00:00Z', aciklama: 'Baharatlarda geçerlidir.', anasayfada_goster: true }
+const order = { id: id(555), siparis_no: 'EB-ORNEK-000123', olusturma_tarihi: now, siparis_durumu: 'hazirlaniyor', payment_method: 'paytr', odeme_durumu: 'odendi', toplam_tutar: 425, kargo_durumu: 'kargoda',
+  kargo_firmasi: 'aras', kargo_takip_no: '0000000001', adres: 'Örnek adres', telefon: '0500' }
+const user = { id: id(99), aud: 'authenticated', role: 'authenticated', email: 'ornek@example.test', user_metadata: {}, app_metadata: {}, created_at: now }
+
+const errors = new WeakMap<Page, string[]>()
+const roles = new WeakMap<Page, string>()
+const sent = new WeakMap<Page, Array<{ name: string; body: Record<string, unknown> }>>()
+type Cart = Array<{ id: string; stok_varyant_id: string; miktar: number }>
+
+test.beforeEach(async ({ page }) => {
+  const found: string[] = []
+  errors.set(page, found)
+  sent.set(page, [])
+  page.on('pageerror', error => found.push(error.message))
+  const cart: Cart = []
+  await page.route('**/*', async route => {
+    const request = route.request(), url = new URL(request.url()), path = url.pathname
+    if (path === '/qa-product.svg') return route.fulfill({ contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="400" height="600"><rect x="60" y="40" width="280" height="520" rx="30" fill="#b87950"/></svg>' })
+    if (url.origin === origin) return route.continue()
+    if (url.origin !== 'http://127.0.0.1:54321') return route.abort()
+    const json = (value: unknown) => route.fulfill({ json: value })
+    const filter = (rows: Array<Record<string, unknown>>) => {
+      const result = [...url.searchParams].reduce((list, [key, value]) => value.startsWith('eq.') ? list.filter(row => !(key in row) || `eq.${row[key]}` === value)
+        : value.startsWith('in.(') ? list.filter(row => !(key in row) || value.slice(4, -1).replaceAll('"', '').split(',').includes(String(row[key]))) : list, rows)
+      return json(request.headers().accept?.includes('object') ? result[0] ?? null : result)
+    }
+    if (path.endsWith('/public-catalog')) {
+      const q = (url.searchParams.get('q') || '').toLocaleLowerCase('tr'), kategori = url.searchParams.get('kategori')
+      const rows = products.filter(product => (!q || product.urun_adi.toLocaleLowerCase('tr').includes(q)) && (!kategori || product.kategori_id === kategori || categories.find(c => c.id === product.kategori_id)?.ust_kategori_id === kategori))
+      return json({ data: { urunler: rows.slice(0, Number(url.searchParams.get('limit')) || 24), toplam: rows.length, sonrakiImlec: null, kampanya: null, kampanyaGecersiz: false, fiyatGrubu: 'musteri', kategoriler: categories, markalar: [] } })
+    }
+    if (path.endsWith('/xml-musteri-siparis')) {
+      const role = roles.get(page), action = request.postDataJSON()?.action
+      if (action === 'options') return json({ data: { packaging_fee: 15, dropshipping_fee: 0, platforms: [{ id: 'kendim', label: 'Kendim için', pdf_required: false }, { id: 'trendyol', label: 'Trendyol', pdf_required: false }, { id: 'hepsiburada', label: 'Hepsiburada', pdf_required: true }],
+        carriers: [{ id: 'aras', label: 'Aras Kargo' }, { id: 'yurtici', label: 'Yurtiçi Kargo' }] } })
+      if (action !== 'profile') { sent.get(page)!.push({ name: String(action), body: request.postDataJSON() }); return json({ data: action === 'list' || action === 'orders' ? [] : { siparisNo: 'EB-XML-1' } }) }
+      return json({ data: role ? { id: id(98), ad: 'Örnek', soyad: 'Müşteri', musteri_tipi: role === 'admin' ? 'musteri' : role, aktif_durum: true, isAdmin: role === 'admin', telefon: '0500 000 00 00', adres: 'Örnek Mah. No: 1' } : null })
+    }
+    if (path.endsWith('/rpc/viewer_stock_prices')) return json(stocks.map(stock => ({ stok_id: stock.id, id: stock.id, fiyat: stock.fiyat })))
+    if (path.endsWith('/rpc/stock_availability')) return json(stocks.map(stock => ({ stok_id: stock.id, id: stock.id, durum: 'var', stokta: true, in_stock: true })))
+    if (path.endsWith('_cart_item') || path.endsWith('/clear_cart_items')) {
+      const body = request.postDataJSON() || {}, at = cart.findIndex(line => line.stok_varyant_id === body.p_stok_varyant_id)
+      if (path.endsWith('/clear_cart_items')) cart.length = 0
+      else if (path.endsWith('/remove_cart_item')) cart.splice(at, 1)
+      else if (at < 0) cart.push({ id: id(700 + cart.length), stok_varyant_id: body.p_stok_varyant_id, miktar: body.p_miktar })
+      else cart[at].miktar = path.endsWith('/add_cart_item') ? cart[at].miktar + body.p_miktar : body.p_miktar
+      return json(null)
+    }
+    if (path.endsWith('/sepet_items')) return json(cart.map(line => { const stock = stocks.find(row => row.id === line.stok_varyant_id)!
+      return { ...stock, ...line, musteri_id: id(98), birim_fiyat: stock.fiyat, urunler: products.find(product => product.id === stock.urun_id) } }))
+    if (path.endsWith('/paytr-payment')) {
+      const body = request.postDataJSON()
+      sent.get(page)!.push({ name: 'odeme', body })
+      if (body.phase === 'preview') return json({ review_id: id(900), expires_at: '2099-01-01T00:00:00Z', snapshot: { version: '1', audience: 'b2c', currency: 'TRY', vat_included: true, payment_method: body.paymentMethod,
+        seller: {}, buyer: { name: 'Örnek Müşteri', address: 'Örnek Mah. No: 1', phone: '0500 000 00 00' }, items: [], totals: { subtotal: 105, discount: 0, shipping_fee: 150, total: 255 }, documents: { 'on-bilgilendirme': 'Örnek ön bilgilendirme metni.', 'mesafeli-satis-sozlesmesi': 'Örnek sözleşme metni.' } } })
+      cart.length = 0
+      return json({ action: 'order_created', siparis_id: order.id })
+    }
+    if (path.endsWith('/checkout_payment_settings')) return json({ havale_enabled: true, paytr_enabled: true, bank_name: 'Örnek Banka', account_name: 'Örnek Hesap', iban: 'TR330006100519786457841326', account_no: '' })
+    if (path.endsWith('/bayiler')) return filter([{ id: id(300), kullanici_id: user.id, bayii_kodu: 'BAY000001', bayi_adi: 'Örnek Bayi', yetkili_kisi: 'Örnek Yetkili', email: 'bayi@example.test', aktif: true }])
+    if (path.endsWith('/bayi_satislari')) return filter([{ id: id(301), bayi_id: id(300), satis_tarihi: '2026-12-01', toplam_tutar: 1200, urun_adedi: 6 }])
+    if (path.endsWith('/urunler')) return filter(products)
+    if (path.endsWith('/urun_stoklari')) return filter(stocks)
+    if (path.endsWith('/urun_gorselleri')) return filter(products.flatMap(product => product.urun_gorselleri))
+    if (path.endsWith('/kategoriler')) return filter(categories)
+    if (path.endsWith('/kampanyalar')) return filter([campaign])
+    if (path.endsWith('/siparisler')) return filter([sent.get(page)!.some(call => call.name === 'odeme') ? { ...order, payment_method: 'havale', odeme_durumu: 'bekliyor', bank_details: { bank_name: 'Örnek Banka', account_name: 'Örnek Hesap', iban: 'TR330006100519786457841326' } } : order])
+    if (path.endsWith('/siparis_urunleri')) return filter([{ id: id(556), siparis_id: order.id, urun_id: id(50), miktar: 2, birim_turu: '250 gr', birim_fiyat: 100, toplam_fiyat: 200 }])
+    if (path.startsWith('/rest/v1/')) return json(request.headers().accept?.includes('object') ? null : [])
+    return route.abort()
+  })
+})
+
+async function signIn(page: Page, role = 'musteri') {
+  roles.set(page, role)
+  const token = [{ alg: 'HS256' }, { sub: user.id, exp: 4102444800, role: 'authenticated' }].map(part => Buffer.from(JSON.stringify(part)).toString('base64url')).join('.') + '.ornek'
+  await page.addInitScript(value => { localStorage.setItem('sb-127-auth-token', JSON.stringify(value)) },
+    { access_token: token, refresh_token: 'ornek', expires_at: 4102444800, expires_in: 3600, token_type: 'bearer', user })
+}
+
+/** Yatay taşma, motif oranı, yan yana motiflerin görünen büyüklüğü, motifin yazıya binmesi, düğme boyu ve kırık görsel. */
+async function audit(page: Page) {
+  await page.evaluate(async () => {
+    for (let y = 0; y < document.body.scrollHeight; y += 700) { window.scrollTo(0, y); await new Promise(done => setTimeout(done, 40)) }
+    window.scrollTo(0, 0)
+    for (const image of document.images) image.loading = 'eager'
+  })
+  await expect.poll(() => page.evaluate(() => [...document.images].filter(image => !image.complete && image.getClientRects().length).length)).toBe(0)
+  const problems = await page.evaluate(() => {
+    const out: string[] = [], shown = (el: Element) => { const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0 && getComputedStyle(el).visibility !== 'hidden' }
+    const wide = document.documentElement.scrollWidth - document.documentElement.clientWidth
+    if (wide > 0) out.push(`yatay taşma ${wide}px`)
+    for (const image of document.images) if (shown(image) && !image.naturalWidth) out.push(`kırık görsel ${image.src}`)
+    const motifs = [...document.querySelectorAll<HTMLImageElement>('img.motif')].filter(shown)
+    for (const motif of motifs) {
+      const ratio = (motif.offsetWidth / motif.offsetHeight) / (motif.naturalWidth / motif.naturalHeight)
+      if (Math.abs(ratio - 1) > .03) out.push(`${motif.dataset.motif} oranı bozuk ${ratio.toFixed(2)}`)
+    }
+    for (const box of document.querySelectorAll('.banner, .sectionTitle h2')) {
+      const pair = [...box.querySelectorAll<HTMLImageElement>('img.motif')].filter(shown), text = box.querySelector('h1, span')
+      const area = pair.map(motif => Math.sqrt(motif.offsetWidth * motif.offsetHeight))
+      if (area.length === 2 && Math.max(...area) / Math.min(...area) > 1.05) out.push(`motif çifti eşit değil ${area.map(Math.round)}`)
+      if (!text) continue
+      const range = document.createRange(); range.selectNodeContents(text)
+      for (const line of range.getClientRects()) for (const motif of pair) {
+        const r = motif.getBoundingClientRect(), overlap = Math.min(line.right, r.right) - Math.max(line.left, r.left)
+        if (overlap > 2 && Math.min(line.bottom, r.bottom) - Math.max(line.top, r.top) > 2) out.push(`${motif.dataset.motif} yazıya ${Math.round(overlap)}px biniyor: ${text.textContent}`)
+      }
+    }
+    for (const button of document.querySelectorAll<HTMLElement>('button, a.button, a.icon, select')) {
+      if (shown(button) && button.offsetHeight < 32) out.push(`küçük düğme ${button.offsetHeight}px: ${button.getAttribute('aria-label') || button.textContent}`)
+    }
+    for (const el of document.querySelectorAll<HTMLElement>('main h1, main h2, main h3, main .button, main .add')) {
+      if (shown(el) && !el.classList.contains('sr-only') && el.scrollWidth > el.clientWidth + 2 && getComputedStyle(el).display !== 'inline') out.push(`yazı kutusuna sığmıyor: ${el.textContent}`)
+    }
+    return [...new Set(out)]
+  })
+  expect(problems, page.url()).toEqual([])
+}
+
+const PUBLIC: Array<[string, RegExp]> = [['/', /./], ['/urunler', /ürünler/i], ['/kategori/baharatlar', /Baharatlar/], ['/kategori/kisisel-bakim-ve-kozmetik', /Kişisel/], ['/en-cok-satan', /satan/i], ['/kampanyalar', /Kampanya/],
+  ['/tarifler', /Tarif/], ['/tarif/gullu-limonata', /limonata/i], ['/favoriler', /Favori/], ['/sepet', /Sepet/], ['/bize-ulasin', /ulaşın/i], ['/giris', /Giriş/], ['/kayit', /Kayıt/], ['/sifre-sifirla', /şifre/i],
+  ['/yasal/gizlilik', /./], ['/olmayan-sayfa', /./], [`/urun/${id(50)}`, /Pul Biber/]]
+for (let part = 0; part < 3; part++) test(`açık sayfaların ölçek ve yerleşimi doğrudur (${part + 1}/3)`, async ({ page }) => {
+  for (const [path, title] of PUBLIC.filter((_, i) => i % 3 === part)) {
+    await page.goto(path)
+    await expect(page.locator('main h1').first()).toHaveText(title)
+    await audit(page)
+  }
+  expect(errors.get(page)).toEqual([])
+})
+
+test('karttan sepete ekleme, sayaç, favori ve arama çalışır', async ({ page }) => {
+  await page.goto('/urunler')
+  const card = page.locator(`[data-product="${id(51)}"]`)
+  await card.getByRole('button', { name: 'Zerdeçal Toz sepete ekle' }).click()
+  await expect(card.getByText('1 adet')).toBeVisible()
+  await card.getByRole('button', { name: 'Zerdeçal Toz artır' }).click()
+  await expect(card.getByText('2 adet')).toBeVisible()
+  await expect(page.getByRole('banner').getByRole('link', { name: /^Sepet, 2 ürün/ })).toBeVisible()
+  await card.getByRole('button', { name: 'Zerdeçal Toz azalt' }).click()
+  await card.getByRole('button', { name: 'Zerdeçal Toz azalt' }).click()
+  await expect(card.getByRole('button', { name: 'Zerdeçal Toz sepete ekle' })).toBeVisible()
+
+  await card.getByRole('button', { name: /favori/i }).click()
+  await page.goto('/favoriler')
+  await expect(page.locator('article.product')).toHaveCount(1)
+  await page.locator('article.product').getByRole('button', { name: /favori/i }).click()
+  await expect(page.locator('article.product')).toHaveCount(0)
+
+  const narrow = page.viewportSize()!.width < 1024
+  await page.getByRole('banner').getByRole('button', { name: narrow ? 'Ürün ara' : 'Ara', exact: true }).click()
+  const dialog = page.getByRole('dialog', { name: 'Ara' })
+  await expect(dialog.getByRole('searchbox')).toBeFocused()
+  await dialog.getByRole('searchbox').fill('sumak')
+  await expect(dialog.getByRole('link', { name: /Sumak/ })).toBeVisible()
+  await expect(dialog.getByRole('link', { name: /Pul Biber/ })).toHaveCount(0)
+  await page.keyboard.press('Enter')
+  await expect(page).toHaveURL(/\/urunler\?q=sumak/)
+  await expect(page.locator('article.product')).toHaveCount(1)
+  await page.getByRole('button', { name: 'Temizle', exact: true }).first().click()
+  await expect(page.locator('article.product')).toHaveCount(names.length)
+  expect(errors.get(page)).toEqual([])
+})
+
+test('menü, kategori ve vitrin geçişleri klavye ve dokunmayla kullanılır', async ({ page }) => {
+  await page.goto('/')
+  const hero = page.getByRole('region', { name: 'Vitrin' }), first = await hero.getByRole('heading', { level: 2 }).textContent()
+  await hero.getByRole('button', { name: /sonraki/i }).click()
+  await expect(hero.getByRole('heading', { level: 2 })).not.toHaveText(first!)
+  const narrow = page.viewportSize()!.width < 1024
+  const opener = page.getByRole('banner').getByRole('button', { name: narrow ? 'Menüyü aç' : 'Kategoriler' })
+  await opener.click()
+  const dialog = page.getByRole('dialog', { name: narrow ? 'Menü' : 'Kategoriler' })
+  await expect(dialog).toBeVisible()
+  expect(await dialog.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0)
+  await page.keyboard.press('Escape')
+  await expect(dialog).toBeHidden()
+  await expect(opener).toBeFocused()
+  await opener.click()
+  await dialog.getByRole('link', { name: /^Bitki Çayları/ }).click()
+  await expect(page).toHaveURL(/\/kategori\/bitki-caylari/)
+  await expect(page.locator('dialog[open]')).toHaveCount(0)
+  await page.getByRole('contentinfo').getByText('Yasal bilgiler').click()
+  await expect(page.getByRole('contentinfo').getByRole('link', { name: /KVKK/ })).toBeVisible()
+  await audit(page)
+})
+
+test('ürün sayfasında paket, büyük görsel ve sepete ekleme çalışır', async ({ page }) => {
+  await page.goto(`/urun/${id(50)}`)
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Pul Biber')
+  const opener = page.getByRole('button', { name: /büyük aç/ }).first()
+  await opener.click()
+  const dialog = page.getByRole('dialog', { name: /Pul Biber/i })
+  await expect(dialog.locator('img')).toHaveJSProperty('naturalWidth', 400)
+  await page.keyboard.press('Escape')
+  await expect(dialog).toBeHidden()
+  await page.locator('main').getByRole('button', { name: /Sepete ekle/i }).first().click()
+  await expect(page.getByRole('banner').getByRole('link', { name: /^Sepet, 1 ürün/ })).toBeVisible()
+  await page.goto('/sepet')
+  await expect(page.getByRole('link', { name: 'Pul Biber' }).first()).toBeVisible()
+  await audit(page)
+  expect(errors.get(page)).toEqual([])
+})
+
+test('hesap ve girişli sepet doğru yerleşimle açılır', async ({ page }) => {
+  await signIn(page)
+  await page.goto('/hesabim')
+  await expect(page.getByText('EB-ORNEK-000123')).toBeVisible()
+  await audit(page)
+  await page.getByText('İade / iptal başvurusu').click()
+  await expect(page.getByLabel('Siparişinizle ilgili talebiniz')).toBeVisible()
+  await page.goto('/urunler')
+  await page.locator(`[data-product="${id(55)}"]`).getByRole('button', { name: 'Sumak sepete ekle' }).click()
+  await expect(page.locator(`[data-product="${id(55)}"]`).getByText('1 adet')).toBeVisible()
+  await page.goto('/sepet')
+  await expect(page.getByRole('heading', { name: 'Sipariş özeti' })).toBeVisible()
+  await page.getByRole('button', { name: 'Sumak artır' }).or(page.getByRole('group', { name: 'Sumak miktarı' }).getByRole('button').last()).first().click()
+  await expect(page.getByRole('banner').getByRole('link', { name: /^Sepet, 2 ürün/ })).toBeVisible()
+  await audit(page)
+  expect(errors.get(page)).toEqual([])
+})
+
+test('havale siparişi önce inceleme ve onay ister, sonra sonuç sayfasını açar', async ({ page }, testInfo) => {
+  await signIn(page)
+  await page.goto('/urunler')
+  await page.locator(`[data-product="${id(55)}"]`).getByRole('button', { name: 'Sumak sepete ekle' }).click()
+  await expect(page.locator(`[data-product="${id(55)}"]`).getByText('1 adet')).toBeVisible()
+  await page.goto('/sepet')
+  await page.getByRole('radio', { name: /Havale/ }).check()
+  await page.getByRole('button', { name: 'Sipariş bilgilerini incele' }).click()
+  const review = page.getByRole('region', { name: 'Sipariş ön bilgilendirmesi' })
+  await expect(review).toContainText('₺255,00')
+  const submit = page.getByRole('button', { name: 'Havale ile sipariş oluştur' })
+  await expect(submit).toBeDisabled()
+  await review.locator('summary').filter({ hasText: 'Mesafeli Satış Sözleşmesi' }).click()
+  await expect(review.getByText('Örnek sözleşme metni.')).toBeVisible()
+  await audit(page)
+  await page.screenshot({ path: testInfo.outputPath('siparis-inceleme.png'), fullPage: true })
+  await review.getByRole('checkbox').check()
+  await submit.click()
+  await expect(page).toHaveURL(/odeme-basarili\?order_id=/)
+  await expect(page.getByText('EB-ORNEK-000123').first()).toBeVisible()
+  await audit(page)
+  await page.screenshot({ path: testInfo.outputPath('sonuc.png'), fullPage: true })
+  // Tarayıcı sunucuya tutar veya fiyat göndermez.
+  for (const { body } of sent.get(page)!) expect(Object.keys(body).filter(key => /tutar|fiyat|total|price|amount/i.test(key))).toEqual([])
+  expect(errors.get(page)).toEqual([])
+})
+
+test('XML siparişi eksik bilgiyle gönderilmez, tamamlanınca gönderilir', async ({ page }) => {
+  await signIn(page, 'xml_musteri')
+  await page.goto('/xml-siparis')
+  await page.getByRole('searchbox', { name: 'Ürün ara' }).last().fill('sumak')
+  await page.locator('.hit').click()
+  await page.getByRole('button', { name: 'Ekle', exact: true }).click()
+  await expect(page.locator('.xmlLine')).toHaveCount(1)
+  const submit = page.getByRole('button', { name: 'Siparişi gönder' })
+  await expect(submit).toBeDisabled()
+  await page.getByRole('radio', { name: /Trendyol/ }).check()
+  await page.getByRole('radio', { name: 'Aras Kargo' }).check()
+  await expect(submit).toBeDisabled()
+  await page.getByLabel('Barkod').fill('ORNEK123')
+  await audit(page)
+  await submit.click()
+  await expect(page).toHaveURL(/xml-siparislerim/)
+  await expect(page.getByRole('heading', { level: 1, name: 'XML siparişlerim' })).toBeVisible()
+  await audit(page)
+  expect(errors.get(page)).toEqual([])
+})
+
+test('bayi sayfaları doğru yerleşimle açılır', async ({ page }) => {
+  await signIn(page, 'bayi')
+  await page.goto('/bayi-panel')
+  await expect(page.getByRole('heading', { level: 1, name: 'Örnek Bayi' })).toBeVisible()
+  await audit(page)
+  await page.locator('.tile').filter({ hasText: 'Satış özeti' }).click()
+  await expect(page.getByRole('cell', { name: /1\.200,00/ })).toBeVisible()
+  await audit(page)
+  expect(errors.get(page)).toEqual([])
+})
+
+test('yönetim menüsü ve ekranları her genişlikte kullanılır', async ({ page }) => {
+  await signIn(page, 'admin')
+  await page.goto('/admin/kategoriler')
+  const menu = page.locator('#admin-sidebar'), narrow = page.viewportSize()!.width < 1024
+  for (const [link, title] of [['Markalar', /Marka/], ['Siparişler', /Sipariş/], ['Kampanyalar', /Kampanya/], ['Sorular', /Soru/], ['Kargo', /Kargo/], ['Site Ayarları', /Ayarlar/]] as const) {
+    if (narrow) await page.getByRole('button', { name: 'Yönetim menüsünü aç' }).click()
+    await menu.getByRole('link', { name: link, exact: true }).click()
+    await expect(page.locator('main h1')).toHaveText(title)
+    if (narrow) await expect(menu).not.toBeVisible()
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), link).toBeLessThanOrEqual(0)
+  }
+  expect(errors.get(page)).toEqual([])
+})

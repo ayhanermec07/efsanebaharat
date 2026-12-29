@@ -1,0 +1,42 @@
+/* Yönetim paneli: tasarım v4 çerçevesi. Ekranların içi Tailwind sınıflarını kullanır; renkler tailwind.config.js paletinden gelir. */
+.adm{min-height:100vh;min-width:0;background:#faf5ea;color:var(--ink)}
+.admBar{display:flex;align-items:center;gap:12px;height:64px;padding:0 10px 0 16px;background:var(--paper);border-bottom:1px solid #d6c194;position:sticky;top:0;z-index:30}
+.admBar img{max-width:min(45%,200px);max-height:46px;width:auto;object-fit:contain}.admBar b{font-size:14px;flex:1;min-width:0}
+.admSide{position:fixed;inset:0 auto 0 0;width:270px;max-width:86vw;background:#183f32;color:#f7eedb;z-index:50;overflow-y:auto;visibility:hidden;transform:translateX(-100%);transition:transform .25s,visibility 0s .25s;padding-bottom:24px}
+.admSide.open{transform:none;visibility:visible;transition:transform .25s,visibility 0s}
+.admShade{position:fixed;inset:0;background:#22100b87;z-index:45}
+.admBrand{position:sticky;top:0;z-index:1;display:flex;justify-content:space-between;align-items:center;background:var(--paper);padding:10px 16px;border-bottom:4px double #c1a270;color:var(--ink)}
+.admBrand a{display:flex;align-items:center;min-height:44px}.admBrand img{width:170px;height:auto;max-height:56px;object-fit:contain}
+.admSide nav>div{padding:12px 12px 0}
+.admSide nav span{display:block;font-size:12.5px;color:#d8bd85;padding:4px 12px}
+.admSide nav a,.admSide nav button{display:flex;width:100%;align-items:center;gap:11px;min-height:44px;padding:0 12px;border-radius:9px;font-size:14.5px;font-weight:500;text-align:left}
+.admSide nav a:hover,.admSide nav button:hover{background:#ffffff14}
+.admSide nav a.on{background:#f7eedb;color:#183f32;font-weight:650}
+.admSide .toShop{margin-top:14px;border-top:1px solid #ffffff26}
+.admMain{display:block;min-width:0;padding:22px 16px 60px}
+@media(min-width:768px){.admMain{padding:28px 28px 60px}}
+@media(min-width:1024px){
+  .adm{display:grid;grid-template-columns:244px minmax(0,1fr)}
+  .admBar,.admShade,.admBrand .icon{display:none}
+  .admSide{position:sticky;top:0;height:100vh;width:auto;transform:none;visibility:visible}
+  .admMain{padding:32px 32px 60px}
+}
+/* Ekranların ortak görünümü */
+.adm h1{font-family:var(--serif);font-weight:500;font-size:34px;line-height:1.1;letter-spacing:-.02em}
+.adm h2{font-size:24px}.adm h3{font-size:20px}
+@media(min-width:768px){.adm h1{font-size:40px}}
+.adm .admMain :is(.shadow,.shadow-sm,.shadow-md).bg-white{border-radius:14px;box-shadow:none;border:1px solid var(--stroke)}
+.adm .admMain table{font-variant-numeric:tabular-nums}
+.adm .admMain thead{background:#f5eddb}
+.adm .admMain thead th{color:#5c4a3e;text-transform:none;letter-spacing:0;font-size:12.5px;font-weight:650}
+.adm .admMain :is(input,select,textarea):not([type=checkbox],[type=radio],[type=color],[type=file],[type=range]){border-radius:10px}
+.adm .admMain button.bg-brand,.adm .admMain a.bg-brand,.adm .admMain button.bg-orange-600{border-radius:40px;background:var(--red)}
+.adm .admMain button.bg-brand:hover,.adm .admMain a.bg-brand:hover,.adm .admMain button.bg-orange-600:hover{background:#601912}
+.adm input[type=range]{accent-color:var(--green)}
+/* Serif yazı tek kalınlıkta yüklenir; tarayıcının yapay kalınlaştırması engellenir. */
+.adm :is(h1,h2,h3),[role=dialog].anadolu-ui :is(h2,h3){font-weight:500}
+/* AccessibleModal .adm dışına çizilir; kaydet düğmesi panelle aynı görünür. */
+[role=dialog].anadolu-ui button.bg-brand{border-radius:40px;background:var(--red)}
+[role=dialog].anadolu-ui button.bg-brand:hover{background:#601912}
+/* Dolu eylem düğmeleri aynı biçimde. */
+.adm .admMain button:is(.bg-green-600,.bg-gray-900,.bg-zinc-900,.bg-zinc-950,.bg-emerald-700,.bg-brand-ink){border-radius:40px}

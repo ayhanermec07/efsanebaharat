@@ -1,221 +1,153 @@
-import { SiteImage } from '../components/SiteImage'
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { ChevronLeft, ChevronRight } from 'lucide-react'
-import { ArtDecoration } from '../components/ArtDecoration'
+import { ArrowRight, Leaf, ShieldCheck, Truck } from 'lucide-react'
+import CampaignCarousel from '../components/CampaignCarousel'
 import CanliDestekWidget from '../components/CanliDestekWidget'
-import UrunKart from '../components/UrunKart'
-import StaggeredProducts from '../components/StaggeredProducts'
-import { publicSupabase } from '../lib/supabase'
-import { loadPublicCatalog } from '../lib/catalog'
-import { getImageUrl } from '../utils/imageUtils'
 import HomeHero from '../components/HomeHero'
-import { homeCampaignAudience, homeCampaignSlides, type CampaignSlide } from '../lib/home-campaigns'
+import { Flower, Motif, SectionTitle } from '../components/Motif'
+import RecipeGrid from '../components/RecipeGrid'
+import Shelf, { ShelfSkeleton } from '../components/Shelf'
+import { SiteImage } from '../components/SiteImage'
 import { useAuth } from '../contexts/AuthContext'
+import { loadPublicCatalog, type CatalogBrand, type CatalogProduct } from '../lib/catalog'
+import { buildCategoryTree } from '../lib/category-hierarchy'
+import { formatPrice } from '../lib/currency'
+import { homeCampaignAudience, homeCampaignSlides, type CampaignSlide } from '../lib/home-campaigns'
+import { categoryPathMap, displayName } from '../lib/seo-paths.mjs'
+import { freeShippingLabel, useShippingInfo } from '../lib/shipping'
+import { loadBestsellers } from '../lib/storefront-products'
+import { publicSupabase } from '../lib/supabase'
+import { useCategories } from '../lib/use-categories'
+import { getImageUrl } from '../utils/imageUtils'
 
-const pageSize = 5
+const SHELF = 4
+// Şeritte önce bu kategoriler, bulunmayanların yerine sıradaki ana kategoriler gösterilir.
+const RIBBON: Array<[string, string?]> = [['baharatlar'], ['bitkisel yağlar'], ['şekerleme ve lokum', 'Lokum'], ['bitki çayları'], ['sabunlar', 'Sabun'], ['sirkeler']]
+
+type HomeCampaignRow = { id: string; ad: string | null; aciklama: string | null; indirim_tipi: string | null; indirim_degeri: number | null; bitis_tarihi: string; kapsam: string }
 
 export default function AnaSayfa() {
+  const { musteriData, user } = useAuth()
   const [banners, setBanners] = useState<CampaignSlide[]>([])
-  const [oneCikanUrunler, setOneCikanUrunler] = useState<any[]>([])
-  const [enCokSatanlar, setEnCokSatanlar] = useState<any[]>([])
-  const [yeniEklenenler, setYeniEklenenler] = useState<any[]>([])
-  const [markalar, setMarkalar] = useState<any[]>([])
-  const [bestsellerPage, setBestsellerPage] = useState(0)
-  const [newProductsPage, setNewProductsPage] = useState(0)
+  const [campaign, setCampaign] = useState<HomeCampaignRow | null>(null)
+  const [featured, setFeatured] = useState<CatalogProduct[]>([])
+  const [brands, setBrands] = useState<CatalogBrand[]>([])
+  const [bestsellers, setBestsellers] = useState<any[]>([])
   const [loading, setLoading] = useState(true)
-  const [error, setError] = useState<string | null>(null)
-  const { musteriData } = useAuth()
-  
-  const musteriTipi = homeCampaignAudience(musteriData?.musteri_tipi)
+  const [failed, setFailed] = useState(false)
+  const [attempt, setAttempt] = useState(0)
+  const customerType = musteriData?.musteri_tipi
+  const audience = homeCampaignAudience(customerType)
 
   useEffect(() => {
     let active = true
-
-    async function loadData() {
-      try {
-        setLoading(true)
-        setError(null)
-        const now = new Date().toISOString()
-
-        const [catalog, campaignResponse] = await Promise.all([
-          loadPublicCatalog({ limit: 15, sirala: 'yeni', meta: true }),
-          publicSupabase
-            .from('kampanyalar')
-            .select('id, ad, aciklama, banner_gorseli, kapsam, kategori_id, marka_id, kod, hedef_grup, sira_no')
-            .eq('aktif', true)
-            .eq('anasayfada_goster', true)
-            .in('hedef_grup', ['hepsi', musteriTipi])
-            .lte('baslangic_tarihi', now)
-            .gte('bitis_tarihi', now)
-            .order('sira_no')
-        ])
-        if (!active) return
-        // DTO ürün, görsel ve yalnız izinli satış satırlarını iç içe döndürür.
-        const products = catalog.urunler
-        setOneCikanUrunler(products.slice(0, 5))
-        setEnCokSatanlar(products.slice(0, 15))
-        setYeniEklenenler(products)
-        setMarkalar(catalog.markalar || [])
-        const campaigns = campaignResponse.data || []
-        if (campaignResponse.error) console.error('Ana sayfa kampanyaları yüklenemedi:', campaignResponse.error)
-        const artwork = campaigns.length ? await publicSupabase.from('kampanya_banner')
-          .select('id, kampanya_id, gorsel_url, baslik').eq('aktif', true)
-          .in('kampanya_id', campaigns.map(campaign => campaign.id)).order('goruntuleme_sirasi').order('id') : null
-        if (artwork?.error) console.error('Kampanya bannerları yüklenemedi:', artwork.error)
-        if (active) setBanners(homeCampaignSlides(campaigns, artwork?.data || []))
-      } catch (err) {
-        console.error('Veri yükleme hatası:', err)
-        if (active) setError('Veriler yüklenirken bir hata oluştu.')
-      } finally {
-        if (active) setLoading(false)
-      }
-    }
-
-    loadData()
+    setLoading(true)
+    setFailed(false)
+    loadPublicCatalog({ limit: 24, sirala: 'yeni', meta: true }).then(page => {
+      if (!active) return
+      const photographed = page.urunler.filter(product => product.ana_gorsel_url || product.urun_gorselleri.length)
+      setFeatured([...photographed, ...page.urunler.filter(product => !photographed.includes(product))].slice(0, SHELF))
+      setBrands(page.markalar || [])
+    }).catch(error => {
+      console.error('Veri yükleme hatası:', error)
+      if (active) setFailed(true)
+    }).finally(() => { if (active) setLoading(false) })
+    loadBestsellers(SHELF * 2, customerType).then(
+      products => { if (active) setBestsellers(products) },
+      error => { console.error('Çok satanlar yüklenemedi:', error) },
+    )
     return () => { active = false }
-  }, [musteriTipi])
+  }, [user?.id, customerType, attempt])
 
+  useEffect(() => {
+    let active = true
+    async function loadCampaigns() {
+      const now = new Date().toISOString()
+      const { data, error } = await publicSupabase.from('kampanyalar')
+        .select('id, ad, aciklama, banner_gorseli, kapsam, kategori_id, marka_id, kod, hedef_grup, sira_no, indirim_tipi, indirim_degeri, bitis_tarihi')
+        .eq('aktif', true).eq('anasayfada_goster', true).in('hedef_grup', ['hepsi', audience])
+        .lte('baslangic_tarihi', now).gte('bitis_tarihi', now).order('sira_no')
+      if (error) throw error
+      const rows = data || []
+      const artwork = rows.length ? await publicSupabase.from('kampanya_banner')
+        .select('id, kampanya_id, gorsel_url, baslik').eq('aktif', true)
+        .in('kampanya_id', rows.map(row => row.id)).order('goruntuleme_sirasi').order('id') : null
+      if (artwork?.error) console.error('Kampanya bannerları yüklenemedi:', artwork.error)
+      if (!active) return
+      setBanners(homeCampaignSlides(rows, artwork?.data || []))
+      setCampaign((rows[0] as HomeCampaignRow | undefined) || null)
+    }
+    loadCampaigns().catch(error => { console.error('Ana sayfa kampanyaları yüklenemedi:', error) })
+    return () => { active = false }
+  }, [audience])
 
-  return (
-    <div className="min-w-0">
-      <section className="shop-container py-7 sm:py-10 lg:py-12">
-        <HomeHero campaigns={banners} />
-      </section>
+  // Aynı ürün iki rafta birden görünmez.
+  const ranked = bestsellers.filter(product => !featured.some(item => item.id === product.id)).slice(0, SHELF)
 
-      {loading && <div className="shop-container py-8" aria-label="Ürünler yükleniyor" aria-busy="true"><div className="grid grid-cols-2 gap-4 md:grid-cols-3 lg:grid-cols-5">{[0, 1, 2, 3, 4].map(item => <div key={item} className="h-72 animate-pulse rounded-lg bg-white" />)}</div></div>}
-      {error && <div role="alert" className="shop-container py-8"><div className="rounded-lg border border-red-100 bg-white p-6 text-center"><p className="mb-4 font-semibold text-red-600">{error}</p><button type="button" onClick={() => window.location.reload()} className="shop-btn-primary">Tekrar dene</button></div></div>}
-
-      {oneCikanUrunler.length > 0 && (
-        <ProductRail title="Öne çıkan ürünler" link="/urunler" products={oneCikanUrunler} />
-      )}
-
-      {enCokSatanlar.length > 0 && (
-        <ProductRail
-          title="En çok satanlar"
-          link="/en-cok-satan"
-          products={enCokSatanlar.slice(bestsellerPage * pageSize, (bestsellerPage + 1) * pageSize)}
-          total={enCokSatanlar.length}
-          page={bestsellerPage}
-          onPageChange={setBestsellerPage}
-        />
-      )}
-
-      {yeniEklenenler.length > 0 && (
-        <ProductRail
-          title="Yeni eklenenler"
-          link="/urunler"
-          products={yeniEklenenler.slice(newProductsPage * pageSize, (newProductsPage + 1) * pageSize)}
-          total={yeniEklenenler.length}
-          page={newProductsPage}
-          onPageChange={setNewProductsPage}
-        />
-      )}
-
-      {markalar.length > 0 && (
-        <section className="shop-container py-10">
-          <div className="mb-5 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-            <div className="min-w-0">
-              <h2 className="text-2xl text-brand-ink sm:text-3xl">Markalarımız</h2>
-            </div>
-            <Link to="/urunler" className="shop-btn-secondary min-h-[40px] px-4 py-2 text-sm">
-              Tümü
-            </Link>
-          </div>
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6">
-            {markalar.map((marka) => {
-              const logoUrl = getImageUrl(marka.logo_url)
-
-              return (
-                <Link
-                  key={marka.id}
-                  to={`/urunler?marka=${marka.id}`}
-                  className="group flex min-h-[172px] min-w-0 flex-col overflow-hidden rounded-lg border border-zinc-200 bg-white shadow-sm transition hover:-translate-y-0.5 hover:border-orange-200 hover:shadow-md"
-                >
-                  <div className="flex aspect-[4/3] w-full items-center justify-center bg-zinc-50 p-4">
-                    {logoUrl ? (
-                      <SiteImage
-                        sizes="(min-width: 1280px) 16vw, (min-width: 1024px) 25vw, (min-width: 640px) 33vw, 50vw"
-                        src={logoUrl}
-                        alt={`${marka.marka_adi} logosu`}
-                        className="max-h-full max-w-full object-contain transition duration-200 group-hover:scale-[1.03]"
-                        loading="lazy"
-                      />
-                    ) : (
-                      <div className="flex h-16 w-16 items-center justify-center rounded-lg bg-orange-100 text-2xl font-bold text-orange-700">
-                        {marka.marka_adi?.charAt(0) || 'M'}
-                      </div>
-                    )}
-                  </div>
-                  <div className="flex min-h-[56px] items-center justify-center border-t border-zinc-100 px-3 py-3 text-center">
-                    <span className="line-clamp-2 text-sm font-semibold leading-snug text-zinc-800 group-hover:text-orange-700">
-                      {marka.marka_adi}
-                    </span>
-                  </div>
-                </Link>
-              )
-            })}
-          </div>
-        </section>
-      )}
-
-      <CanliDestekWidget />
-    </div>
-  )
-}
-
-interface ProductRailProps {
-  title: string
-  link: string
-  products: any[]
-  total?: number
-  page?: number
-  onPageChange?: (page: number) => void
-}
-
-function ProductRail({ title, link, products, total, page = 0, onPageChange }: ProductRailProps) {
-  const pageCount = Math.ceil((total || products.length) / pageSize)
-
-  return (
-    <section className="home-rail shop-container py-8 sm:py-10">
-      <div className="mb-5 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-        <div className="min-w-0">
-          <h2 className="home-rail-title text-2xl sm:text-3xl">{title === 'En çok satanlar' && <ArtDecoration kind="bestseller-left" className="!w-10 sm:!w-16" />}<span className="min-w-0">{title}</span>{title === 'En çok satanlar' && <ArtDecoration kind="bestseller-right" className="!w-10 sm:!w-16" />}</h2>
-        </div>
-        <div className="flex items-center gap-2">
-          {onPageChange && pageCount > 1 && (
-            <>
-              <button
-                type="button"
-                onClick={() => onPageChange(Math.max(0, page - 1))}
-                disabled={page === 0}
-                className="grid h-11 w-11 place-items-center rounded-lg border border-zinc-200 bg-white text-zinc-800 disabled:opacity-40"
-                aria-label="Önceki sayfa"
-              >
-                <ChevronLeft className="h-5 w-5" />
-              </button>
-              <button
-                type="button"
-                onClick={() => onPageChange(Math.min(pageCount - 1, page + 1))}
-                disabled={page >= pageCount - 1}
-                className="grid h-11 w-11 place-items-center rounded-lg border border-zinc-200 bg-white text-zinc-800 disabled:opacity-40"
-                aria-label="Sonraki sayfa"
-              >
-                <ChevronRight className="h-5 w-5" />
-              </button>
-            </>
-          )}
-          <Link to={link} className="shop-btn-secondary min-h-[40px] px-4 py-2 text-sm">
-            Tümünü gör
-          </Link>
-        </div>
-      </div>
-
-      <StaggeredProducts className="grid grid-cols-2 gap-3 sm:gap-4 md:grid-cols-3 lg:grid-cols-5">
-        {products.map((urun) => (
-          <UrunKart key={urun.id} urun={urun} imageSizes="(min-width: 1280px) 230px, (min-width: 1024px) 20vw, (min-width: 768px) 33vw, 50vw" />
-        ))}
-      </StaggeredProducts>
+  return <>
+    <HomeHero />
+    <CategoryRibbon />
+    <Promises />
+    <section className="wrap blockSpace" aria-labelledby="one-cikanlar">
+      <SectionTitle id="one-cikanlar" to="/urunler" text="Tüm ürünler">Öne çıkanlar</SectionTitle>
+      {loading ? <ShelfSkeleton count={SHELF} />
+        : failed ? <div role="alert" className="notice">Ürünler yüklenirken bir hata oluştu.<button type="button" className="link min-h-11" onClick={() => setAttempt(value => value + 1)}>Tekrar dene</button></div>
+        : <Shelf products={featured} />}
     </section>
-  )
+    {banners.length > 0 ? <section className="wrap" aria-label="Kampanyalar"><CampaignCarousel slides={banners} /></section> : campaign && <DealStrip campaign={campaign} />}
+    {ranked.length > 0 && <section className="wrap blockSpace" aria-labelledby="cok-satanlar">
+      <SectionTitle id="cok-satanlar" to="/en-cok-satan" text="Tümünü gör">Çok satanlar</SectionTitle>
+      <Shelf products={ranked} ranked />
+    </section>}
+    <section className="sand" aria-labelledby="tarif-defteri"><div className="wrap blockSpace">
+      <SectionTitle id="tarif-defteri" to="/tarifler" text="Tüm tarifler">Tarif defteri</SectionTitle>
+      <RecipeGrid />
+    </div></section>
+    {brands.length > 0 && <section className="wrap blockSpace !pb-0" aria-labelledby="markalar">
+      <SectionTitle id="markalar">Markalarımız</SectionTitle>
+      <div className="brandStrip">{brands.map(brand => <Link key={brand.id} to={`/urunler?marka=${brand.id}`}>
+        {brand.logo_url ? <SiteImage variant="thumb" sizes="110px" src={getImageUrl(brand.logo_url)} alt={displayName(brand.marka_adi)} /> : displayName(brand.marka_adi)}
+      </Link>)}</div>
+    </section>}
+    <CanliDestekWidget />
+  </>
+}
+
+function CategoryRibbon() {
+  const { categories } = useCategories()
+  const paths = categoryPathMap(categories)
+  const picked = RIBBON.flatMap(([name, label]) => {
+    const category = categories.find(item => item.kategori_adi.trim().toLocaleLowerCase('tr') === name)
+    return category ? [{ category, label: label || category.kategori_adi }] : []
+  })
+  for (const { category } of buildCategoryTree(categories)) {
+    if (picked.length >= 6) break
+    if (!picked.some(item => item.category.id === category.id)) picked.push({ category, label: category.kategori_adi })
+  }
+  return <nav className="ribbon" aria-label="Öne çıkan kategoriler"><div className="wrap">
+    {picked.slice(0, 6).map(({ category, label }) => <Link key={category.id} to={paths.get(category.id) ?? `/urunler?kategori=${category.id}`}><Flower size={18} />{label}</Link>)}
+  </div></nav>
+}
+
+function Promises() {
+  const shipping = useShippingInfo()
+  const free = shipping?.freeThreshold ? <><b>{freeShippingLabel(shipping.freeThreshold)}</b> ücretsiz kargo</>
+    : shipping?.mode === 'free' ? <><b>Ücretsiz kargo</b> her siparişte</> : <><b>Hızlı kargo</b> Türkiye’nin her yerine</>
+  return <div className="promises wrap">
+    <div><Truck aria-hidden="true" /><span>{free}</span></div>
+    <div><ShieldCheck aria-hidden="true" /><span><b>Güvenli ödeme</b> 3D Secure ile</span></div>
+    <div><Leaf aria-hidden="true" /><span><b>Taze paketleme</b> siparişe özel</span></div>
+  </div>
+}
+
+function DealStrip({ campaign }: { campaign: HomeCampaignRow }) {
+  const value = Number(campaign.indirim_degeri)
+  const until = new Date(campaign.bitis_tarihi).toLocaleDateString('tr-TR', { day: 'numeric', month: 'long' })
+  return <section className="wrap"><Link to={`/urunler?kampanya=${campaign.id}`} className="dealStrip">
+    <Motif name="cream-upper" />
+    <div className="min-w-0"><span className="label">Kampanya · {until}</span>
+      <h3>{campaign.ad || 'Kampanya'} {value > 0 && <em>{campaign.indirim_tipi === 'yuzde' ? `%${value}` : formatPrice(value)} indirim</em>}</h3>
+      {campaign.aciklama && <p>{campaign.aciklama}</p>}</div>
+    <span className="button">Kampanyayı gör<ArrowRight size={19} aria-hidden="true" /></span>
+  </Link></section>
 }

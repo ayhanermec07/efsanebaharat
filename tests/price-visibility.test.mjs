@@ -54,7 +54,7 @@ test('ham barkod ve çelişen marka cümlesi ürün JSON-LD’ye çıkmaz', () =
 
 test('mağaza sayfaları stok tablosundan ham fiyat kolonunu okumaz', () => {
   // Anonim rolün fiyat kolonu yetkisi yoktur; select('*') ziyaretçide hata verir.
-  for (const file of ['src/pages/UrunDetay.tsx', 'src/pages/EnCokSatan.tsx']) {
+  for (const file of ['src/pages/UrunDetay.tsx', 'src/lib/storefront-products.ts']) {
     const source = readFileSync(path.join(root, file), 'utf8')
     assert.ok(!/from\('urun_stoklari'\)\.select\('\*'\)/.test(source), file)
     assert.ok(source.includes('loadViewerPrices('), file)

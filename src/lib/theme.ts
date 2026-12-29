@@ -4,12 +4,12 @@ export interface ThemeSettings {
   backgroundColor: string
 }
 
-export const THEME_DESIGN = 'anadolu-aktari'
+export const THEME_DESIGN = 'efsane-v4'
 
 export const defaultTheme: ThemeSettings = {
-  primaryColor: '#34513c',
-  secondaryColor: '#a84b2b',
-  backgroundColor: '#f7f2e8',
+  primaryColor: '#183f32',
+  secondaryColor: '#993b24',
+  backgroundColor: '#fffbf2',
 }
 
 const normalizeColor = (value: unknown, fallback: string) =>

@@ -1,24 +1,27 @@
-import { ArtDecoration } from '../components/ArtDecoration'
 import { paymentStatusLabel } from '../lib/payment-methods'
 import { useCallback, useEffect, useState } from 'react'
 import { useAuth } from '../contexts/AuthContext'
 import { customerDisplayName, namePart } from '../lib/customer-name'
 import { Link, useNavigate } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
-import { User as UserIcon, Truck, Copy, Check, ExternalLink, Pencil, X, Clock3, LayoutDashboard, LogOut } from 'lucide-react'
+import { ArrowRight, Clock3, ExternalLink, Pencil, Truck, User as UserIcon } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { loadCustomerOrders } from '../lib/account-orders'
 import { formatPrice } from '../lib/currency'
-import { SiteImage } from '../components/SiteImage'
+import { roleName } from '../lib/role-name'
+import AccountShell, { AccountLoading } from '../components/AccountShell'
+import { Empty } from '../components/Motif'
+import { CopyButton, Status, type StatusTone } from '../components/OrderStatus'
+import { ProductPhoto } from '../components/ProductArt'
+import { displayName } from '../lib/seo-paths.mjs'
 import OrderDocument from '../components/OrderDocument'
 import OrderReturn from '../components/OrderReturn'
 
 export default function Hesabim() {
-  const { user, musteriData, loading: authLoading, updateUser, isAdmin, signOut } = useAuth()
+  const { user, musteriData, loading: authLoading, updateUser, isAdmin } = useAuth()
   const navigate = useNavigate()
   const [siparisler, setSiparisler] = useState<any[]>([])
   const [loading, setLoading] = useState(true)
-  const [copiedId, setCopiedId] = useState<string | null>(null)
 
   const [isEditing, setIsEditing] = useState(false)
   const [saving, setSaving] = useState(false)
@@ -68,20 +71,6 @@ export default function Hesabim() {
     }
   }
 
-  const kargoDurumBadge = (durum: string) => {
-    const badges: { [key: string]: { text: string; className: string } } = {
-      'hazirlaniyor': { text: 'Hazırlanıyor', className: 'bg-yellow-100 text-yellow-800' },
-      'kargoda': { text: 'Kargoya Verildi', className: 'bg-blue-100 text-blue-800' },
-      'teslim_edildi': { text: 'Teslim Edildi', className: 'bg-green-100 text-green-800' }
-    }
-    const badge = badges[durum] || badges['hazirlaniyor']
-    return (
-      <span className={`inline-block px-3 py-1 rounded-full text-sm font-medium ${badge.className}`}>
-        {badge.text}
-      </span>
-    )
-  }
-
   const loadSiparisler = useCallback(async () => {
     if (!musteriData?.id) {
       console.log('Müşteri ID bulunamadı:', musteriData)
@@ -108,327 +97,73 @@ export default function Hesabim() {
     }
   }, [user, authLoading, musteriData, navigate, loadSiparisler])
 
-  async function copyToClipboard(text: string, id: string) {
+  async function saveProfile(event: React.FormEvent) {
+    event.preventDefault()
+    if (!formData.ad || !formData.soyad) {
+      toast.error('Ad ve soyad zorunludur')
+      return
+    }
+    setSaving(true)
     try {
-      await navigator.clipboard.writeText(text)
-      setCopiedId(id)
-      toast.success('Takip numarası kopyalandı')
-      setTimeout(() => setCopiedId(null), 2000)
+      await updateUser(formData)
+      setIsEditing(false)
+      toast.success('Profil güncellendi')
     } catch (error) {
-      toast.error('Kopyalanamadı')
+      console.error(error)
+      toast.error('Güncelleme başarısız oldu')
+    } finally {
+      setSaving(false)
     }
   }
 
-  if (authLoading || loading) {
-    return (
-      <div className="container mx-auto px-4 py-12 text-center">
-        <div className="inline-block w-8 h-8 border-4 border-orange-600 border-t-transparent rounded-full animate-spin" />
-      </div>
-    )
-  }
+  // Müşteri kaydı olmayan hesapta (ör. yalnız yönetici) sipariş beklenmez, sayfa açılır.
+  if (authLoading || !user || (musteriData && loading)) return <AccountLoading />
 
-  return (
-    <div className="support-account container mx-auto min-w-0 px-4 py-8">
-      <div className="mb-8 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-        <h1 className="text-3xl font-bold text-gray-900">Hesabım</h1>
-        <div className="flex flex-col gap-2 sm:flex-row">
-          {isAdmin && (
-            <Link to="/admin" className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border border-amber-200 bg-amber-50 px-4 py-2 text-sm font-semibold text-amber-900 transition hover:bg-amber-100">
-              <LayoutDashboard className="h-4 w-4" />
-              Yönetim Paneli
-            </Link>
-          )}
-          <button
-            type="button"
-            onClick={async () => {
-              await signOut()
-              navigate('/')
-            }}
-            className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border border-zinc-300 bg-white px-4 py-2 text-sm font-semibold text-zinc-800 transition hover:bg-zinc-50"
-          >
-            <LogOut className="h-4 w-4" />
-            Çıkış Yap
-          </button>
+  return <AccountShell title="Hesabım">
+    {musteriData?.aktif_durum === false && <div className="notice" role="status"><Clock3 size={18} aria-hidden="true" /><span><b>Başvurunuz onay bekliyor.</b> Yönetici müşteri türünüzü belirleyip hesabınızı onayladığında sipariş verebilirsiniz.</span></div>}
+    <div className="order profile">
+      <div className="orderHead"><div className="who"><span><UserIcon aria-hidden="true" /></span><div><b>{musteriData?.ad_soyad || customerDisplayName(musteriData) || 'Ad soyad girilmemiş'}</b><small>{user.email} · {isAdmin && !musteriData ? 'Yönetici' : roleName(musteriData?.musteri_tipi)}</small></div></div>
+        {!isEditing && <button type="button" className="textBtn" aria-label="Profili düzenle" onClick={() => {
+          setFormData({ ad: namePart(musteriData?.ad), soyad: namePart(musteriData?.soyad), telefon: musteriData?.telefon || '', adres: musteriData?.adres || '' })
+          setIsEditing(true)
+        }}><Pencil size={16} aria-hidden="true" />Düzenle</button>}</div>
+      {isEditing ? <form className="form" onSubmit={saveProfile}>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <label>Ad<input required autoComplete="given-name" value={formData.ad} onChange={event => setFormData({ ...formData, ad: event.target.value })} /></label>
+          <label>Soyad<input required autoComplete="family-name" value={formData.soyad} onChange={event => setFormData({ ...formData, soyad: event.target.value })} /></label>
+          <label>Telefon<input type="tel" autoComplete="tel" value={formData.telefon} onChange={event => setFormData({ ...formData, telefon: event.target.value })} /></label>
+          <label className="sm:col-span-2">Teslimat adresi<textarea rows={3} autoComplete="street-address" value={formData.adres} onChange={event => setFormData({ ...formData, adres: event.target.value })} /></label>
         </div>
-      </div>
-
-      {musteriData?.aktif_durum === false && (
-        <div className="mb-6 flex items-start gap-3 rounded-lg border border-amber-200 bg-amber-50 p-4 text-amber-900">
-          <Clock3 className="mt-0.5 h-5 w-5 shrink-0" />
-          <div><p className="font-semibold">Başvurunuz onay bekliyor</p><p className="mt-1 text-sm">Yönetici müşteri türünüzü belirleyip hesabınızı onayladığında sipariş verebilirsiniz.</p></div>
-        </div>
-      )}
-
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
-        {/* Profil Bilgileri */}
-        <div className="min-w-0 lg:col-span-1">
-          <div className="support-account-panel rounded-lg">
-            <div className="support-profile-heading flex justify-between items-start mb-6">
-              <div className="support-profile-person flex items-center">
-                <div className="w-16 h-16 bg-brand rounded-full flex items-center justify-center">
-                  <UserIcon className="w-8 h-8 text-white" />
-                </div>
-                {!isEditing && (
-                  <div>
-                    <h2 className="text-xl font-bold text-gray-900">
-                      {musteriData?.ad_soyad || customerDisplayName(musteriData) || 'Ad soyad girilmemiş'}
-                    </h2>
-                    <p className="break-all text-gray-600">{user?.email}</p>
-                  </div>
-                )}
-              </div>
-              {!isEditing ? (
-                  <button
-                  type="button"
-                  onClick={() => {
-                    setFormData({
-                      ad: namePart(musteriData?.ad),
-                      soyad: namePart(musteriData?.soyad),
-                      telefon: musteriData?.telefon || '',
-                      adres: musteriData?.adres || ''
-                    })
-                    setIsEditing(true)
-                  }}
-                  aria-label="Profili düzenle"
-                  className="inline-flex min-h-11 min-w-11 items-center justify-center text-gray-400 hover:text-orange-600 transition"
-                  title="Profili Düzenle"
-                >
-                  <Pencil className="w-5 h-5" />
-                </button>
-              ) : (
-                <button
-                  type="button"
-                  onClick={() => setIsEditing(false)}
-                  aria-label="Profil düzenlemeyi iptal et"
-                  className="inline-flex min-h-11 min-w-11 items-center justify-center text-gray-400 hover:text-red-600 transition"
-                  title="İptal"
-                >
-                  <X className="w-5 h-5" />
-                </button>
-              )}
-            </div>
-
-            {isEditing ? (
-              <div className="space-y-4">
-                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                  <div>
-                    <label htmlFor="profil-ad" className="block text-sm font-medium text-gray-700 mb-1">Ad</label>
-                    <input
-                      id="profil-ad"
-                      type="text"
-                      value={formData.ad}
-                      onChange={(e) => setFormData({ ...formData, ad: e.target.value })}
-                      className="w-full px-3 py-2 border rounded-lg focus:ring-2 focus:ring-emerald-700 focus:border-transparent"
-                    />
-                  </div>
-                  <div>
-                    <label htmlFor="profil-soyad" className="block text-sm font-medium text-gray-700 mb-1">Soyad</label>
-                    <input
-                      id="profil-soyad"
-                      type="text"
-                      value={formData.soyad}
-                      onChange={(e) => setFormData({ ...formData, soyad: e.target.value })}
-                      className="w-full px-3 py-2 border rounded-lg focus:ring-2 focus:ring-emerald-700 focus:border-transparent"
-                    />
-                  </div>
-                </div>
-
-                <div>
-                  <label htmlFor="profil-telefon" className="block text-sm font-medium text-gray-700 mb-1">Telefon</label>
-                  <input
-                    id="profil-telefon"
-                    type="tel"
-                    value={formData.telefon}
-                    onChange={(e) => setFormData({ ...formData, telefon: e.target.value })}
-                    className="w-full px-3 py-2 border rounded-lg focus:ring-2 focus:ring-emerald-700 focus:border-transparent"
-                  />
-                </div>
-
-                <div>
-                  <label htmlFor="profil-adres" className="block text-sm font-medium text-gray-700 mb-1">Adres</label>
-                  <textarea
-                    id="profil-adres"
-                    rows={3}
-                    value={formData.adres}
-                    onChange={(e) => setFormData({ ...formData, adres: e.target.value })}
-                    className="w-full px-3 py-2 border rounded-lg focus:ring-2 focus:ring-emerald-700 focus:border-transparent resize-none"
-                  />
-                </div>
-
-                <div className="flex justify-end pt-2">
-                  <button
-                    onClick={async () => {
-                      if (!formData.ad || !formData.soyad) {
-                        toast.error('Ad ve soyad zorunludur')
-                        return
-                      }
-
-                      setSaving(true)
-                      try {
-                        await updateUser(formData)
-                        setIsEditing(false)
-                        toast.success('Profil güncellendi')
-                      } catch (error) {
-                        console.error(error)
-                        toast.error('Güncelleme başarısız oldu')
-                      } finally {
-                        setSaving(false)
-                      }
-                    }}
-                    disabled={saving}
-                    className="bg-brand text-white px-4 py-2 rounded-lg hover:bg-emerald-800 transition disabled:opacity-50 flex items-center gap-2"
-                  >
-                    {saving ? (
-                      <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" />
-                    ) : (
-                      <Check className="w-4 h-4" />
-                    )}
-                    Kaydet
-                  </button>
-                </div>
-              </div>
-            ) : (
-              <div className="space-y-4">
-                <div>
-                  <label className="text-sm text-gray-600">Müşteri Tipi</label>
-                  <p className="font-medium">
-                    {musteriData?.musteri_tipi === 'bayi'
-                      ? 'Bayi'
-                      : musteriData?.musteri_tipi === 'xml_musteri'
-                        ? 'XML Müşteri'
-                        : 'Bireysel Müşteri'}
-                  </p>
-                </div>
-                {musteriData?.telefon && (
-                  <div>
-                    <label className="text-sm text-gray-600">Telefon</label>
-                    <p className="font-medium">{musteriData.telefon}</p>
-                  </div>
-                )}
-                {musteriData?.adres && (
-                  <div>
-                    <label className="text-sm text-gray-600">Adres</label>
-                    <p className="font-medium">{musteriData.adres}</p>
-                  </div>
-                )}
-              </div>
-            )}
-          </div>
-        </div>
-
-        {/* Siparişler */}
-        <div className="min-w-0 lg:col-span-2">
-          <div className="support-account-panel rounded-lg">
-            <div className="support-orders-heading"><div><h2>Siparişlerim</h2><p>Siparişlerinizi ve teslimat durumlarını buradan takip edebilirsiniz.</p></div><ArtDecoration kind="parcel" className="support-parcel" /></div>
-
-            {siparisler.length === 0 ? (
-              <p className="text-gray-500 text-center py-8">Henüz siparişiniz bulunmuyor</p>
-            ) : (
-              <div className="space-y-4">
-                {siparisler.map((siparis) => (
-                  <div key={siparis.id} className="support-order">
-                    <div className="support-order-heading flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between mb-4">
-                      <div>
-                        <p className="break-all font-semibold text-gray-900">
-                          Sipariş No: {siparis.siparis_no}
-                        </p>
-                        <p className="text-sm text-gray-600">
-                          {new Date(siparis.olusturma_tarihi).toLocaleDateString('tr-TR')}
-                        </p>
-                      </div>
-                      <div className="text-right">
-                        {siparis.payment_method === 'havale' && siparis.odeme_durumu === 'bekliyor' ? <span className="text-sm text-amber-800">{siparis.siparis_durumu === 'iptal_edildi' ? 'İptal edildi' : 'Havale bekleniyor'}</span> : kargoDurumBadge(siparis.kargo_durumu || 'hazirlaniyor')}
-                      </div>
-                    </div>
-
-                    {siparis.payment_method === 'havale' && <div className="mb-4 rounded-lg bg-amber-50 p-3 text-sm">
-                      <p>{siparis.siparis_durumu === 'iptal_edildi' ? 'Sipariş iptal edildi' : paymentStatusLabel(siparis.payment_method, siparis.odeme_durumu)}</p>
-                      {siparis.siparis_durumu !== 'iptal_edildi' && siparis.odeme_durumu === 'bekliyor' && <Link className="mt-2 inline-flex min-h-10 items-center font-bold text-brand underline" to={`/odeme-basarili?order_id=${encodeURIComponent(siparis.id)}`}>Havale bilgilerini görüntüle</Link>}
-                    </div>}
-                    {/* Kargo Bilgileri */}
-                    {siparis.kargo_firmasi && siparis.kargo_takip_no && (
-                      <div className="mb-4 p-3 bg-blue-50 rounded-lg border border-blue-100">
-                        <div className="flex items-center gap-2 mb-2">
-                          <Truck className="w-5 h-5 text-blue-600" />
-                          <span className="font-semibold text-blue-900">Kargo Bilgileri</span>
-                        </div>
-                        <div className="space-y-2 text-sm">
-                          <div className="support-shipping-row flex items-center justify-between">
-                            <span className="text-gray-700">Kargo Firması:</span>
-                            <span className="font-medium text-gray-900">
-                              {kargoFirmalari[siparis.kargo_firmasi]?.label || siparis.kargo_firmasi}
-                            </span>
-                          </div>
-                          <div className="support-shipping-row flex items-center justify-between">
-                            <span className="text-gray-700">Takip No:</span>
-                            <div className="support-tracking-number flex items-center gap-2">
-                              <span className="font-medium text-gray-900 font-mono">
-                                {siparis.kargo_takip_no}
-                              </span>
-                              <button
-                                type="button"
-                                onClick={() => copyToClipboard(siparis.kargo_takip_no, siparis.id)}
-                                aria-label="Takip numarasını kopyala"
-                                className="inline-flex min-h-11 min-w-11 items-center justify-center text-blue-600 hover:text-blue-700 transition"
-                                title="Takip numarasını kopyala"
-                              >
-                                {copiedId === siparis.id ? (
-                                  <Check className="w-4 h-4" />
-                                ) : (
-                                  <Copy className="w-4 h-4" />
-                                )}
-                              </button>
-                            </div>
-                          </div>
-                          {siparis.tahmini_teslimat_tarihi && (
-                            <div className="support-shipping-row flex items-center justify-between">
-                              <span className="text-gray-700">Tahmini Teslimat:</span>
-                              <span className="font-medium text-gray-900">
-                                {new Date(siparis.tahmini_teslimat_tarihi).toLocaleDateString('tr-TR')}
-                              </span>
-                            </div>
-                          )}
-                          {kargoFirmalari[siparis.kargo_firmasi] && (
-                            <a
-                              href={`${kargoFirmalari[siparis.kargo_firmasi].url}${siparis.kargo_takip_no}`}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              className="inline-flex items-center gap-2 mt-2 px-3 py-1.5 bg-brand text-white text-sm rounded-lg hover:bg-emerald-800 transition"
-                            >
-                              <ExternalLink className="w-4 h-4" />
-                              Kargonu Takip Et
-                            </a>
-                          )}
-                        </div>
-                      </div>
-                    )}
-
-                    <div className="space-y-2 mb-4">
-                      {siparis.siparis_urunleri?.map((item: any) => (
-                        <div key={item.id} className="support-order-line flex items-center justify-between gap-3 text-sm">
-                          {item.gorsel_url && <SiteImage src={item.gorsel_url} variant="thumb" alt="" className="support-order-photo" />}
-                          <span className="min-w-0 break-words text-gray-700">
-                            {item.urun_adi} ({item.birim_turu}) x {item.miktar}
-                          </span>
-                          <span className="shrink-0 font-medium">{formatPrice(item.toplam_fiyat == null ? null : Number(item.toplam_fiyat))}</span>
-                        </div>
-                      ))}
-                    </div>
-
-                    <div className="support-order-total pt-4 flex justify-between items-center">
-                      <span className="font-semibold text-gray-900">Toplam</span>
-                      <span className="text-xl font-bold text-orange-600">
-                        {formatPrice(siparis.toplam_tutar == null ? null : Number(siparis.toplam_tutar))}
-                      </span>
-                    </div>
-                    <div className="support-order-actions"><OrderDocument orderId={siparis.id} orderNumber={siparis.siparis_no} /><OrderReturn orderId={siparis.id}/></div>
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
-        </div>
-      </div>
+        <div className="flex flex-wrap gap-2"><button className="button" disabled={saving} aria-busy={saving}>{saving ? 'Kaydediliyor…' : 'Kaydet'}</button><button type="button" className="button ghost" onClick={() => setIsEditing(false)}>Vazgeç</button></div>
+      </form> : <dl className="facts"><div><dt>Telefon</dt><dd>{musteriData?.telefon || 'Girilmemiş'}</dd></div><div><dt>Teslimat adresi</dt><dd>{musteriData?.adres || 'Girilmemiş'}</dd></div></dl>}
     </div>
-  )
+
+    <h2 className="sub">Siparişlerim</h2>
+    {siparisler.length === 0 ? <Empty title="Henüz siparişiniz yok"><p>Verdiğiniz siparişleri ve teslimat durumunu burada takip edebilirsiniz.</p><Link to="/urunler" className="button">Ürünleri keşfet<ArrowRight size={19} aria-hidden="true" /></Link></Empty>
+      : siparisler.map(siparis => <Order key={siparis.id} siparis={siparis} firma={kargoFirmalari[siparis.kargo_firmasi]} />)}
+  </AccountShell>
+}
+
+const KARGO: Record<string, [string, StatusTone]> = { hazirlaniyor: ['Hazırlanıyor', 'prep'], kargoda: ['Kargoya verildi', 'ship'], teslim_edildi: ['Teslim edildi', 'done'] }
+
+function Order({ siparis, firma }: { siparis: any; firma?: { label: string; url: string } }) {
+  const iptal = siparis.siparis_durumu === 'iptal_edildi'
+  const havaleBekliyor = siparis.payment_method === 'havale' && siparis.odeme_durumu === 'bekliyor'
+  const [durum, ton]: [string, StatusTone] = iptal ? ['İptal edildi', 'stop'] : havaleBekliyor ? ['Havale bekleniyor', 'wait'] : KARGO[siparis.kargo_durumu] || KARGO.hazirlaniyor
+  return <article className="order">
+    <div className="orderHead"><div><b className="break-all">{siparis.siparis_no}</b><small>{new Date(siparis.olusturma_tarihi).toLocaleDateString('tr-TR', { day: 'numeric', month: 'long', year: 'numeric' })}{siparis.payment_method === 'havale' && !iptal && ` · ${paymentStatusLabel(siparis.payment_method, siparis.odeme_durumu)}`}</small></div><Status tone={ton}>{durum}</Status></div>
+    <div className="orderLines">{siparis.siparis_urunleri?.map((item: any) => <div key={item.id}>
+      <span className="mini"><ProductPhoto small src={item.gorsel_url} name={item.urun_adi || 'Ürün'} /></span>
+      <span className="min-w-0 break-words">{displayName(item.urun_adi || '')} <small>{item.birim_turu} × {item.miktar}</small></span>
+      <span>{formatPrice(item.toplam_fiyat == null ? null : Number(item.toplam_fiyat))}</span>
+    </div>)}</div>
+    {siparis.kargo_firmasi && siparis.kargo_takip_no && <div className="cargo"><Truck size={20} aria-hidden="true" />
+      <span><b>{firma?.label || siparis.kargo_firmasi}</b>Takip no: {siparis.kargo_takip_no}{siparis.tahmini_teslimat_tarihi && ` · Tahmini teslimat ${new Date(siparis.tahmini_teslimat_tarihi).toLocaleDateString('tr-TR', { day: 'numeric', month: 'long' })}`}</span>
+      <CopyButton text={siparis.kargo_takip_no} ariaLabel="Takip numarasını kopyala" />
+      {firma && <a className="link" href={`${firma.url}${siparis.kargo_takip_no}`} target="_blank" rel="noopener noreferrer">Kargonu takip et <ExternalLink size={14} aria-hidden="true" /></a>}
+    </div>}
+    {havaleBekliyor && !iptal && <Link className="link inline-flex min-h-11 items-center" to={`/odeme-basarili?order_id=${encodeURIComponent(siparis.id)}`}>Havale bilgilerini görüntüle</Link>}
+    <div className="orderFoot"><OrderDocument orderId={siparis.id} orderNumber={siparis.siparis_no} /><strong>{formatPrice(siparis.toplam_tutar == null ? null : Number(siparis.toplam_tutar))}</strong></div>
+    <OrderReturn orderId={siparis.id} />
+  </article>
 }

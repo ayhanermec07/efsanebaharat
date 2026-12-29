@@ -35,6 +35,19 @@ export function offerAvailability(stock: Package, available?: StockAvailability 
   return available.musait_miktar * stockFactor >= amount * packageFactor
 }
 
+// Satılabilir paket sayısı; birimler karşılaştırılamıyorsa undefined döner.
+export function packagesLeft(stock: Package, available?: StockAvailability | null) {
+  if (!available || !Number.isFinite(available.musait_miktar)) return undefined
+  const packageUnit = stock.birim_adedi_turu || stock.birim_turu
+  const amount = Number(stock.birim_adedi ?? 1)
+  if (!Number.isFinite(amount) || amount <= 0) return undefined
+  if (packageUnit === 'adet' && available.stok_birimi === 'adet') return Math.floor(available.musait_miktar / amount)
+  const packageFactor = unitFactor(packageUnit)
+  const stockFactor = unitFactor(available.stok_birimi)
+  if (packageFactor === null || stockFactor === null) return undefined
+  return Math.floor(available.musait_miktar * stockFactor / (amount * packageFactor))
+}
+
 export function publicProductOffer(price: number, url: string, inStock?: boolean) {
   if (!Number.isFinite(price) || price <= 0) return undefined
   return {

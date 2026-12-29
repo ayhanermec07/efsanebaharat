@@ -1,6 +1,9 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { Package, ShoppingBag } from 'lucide-react'
+import { ArrowUpRight, Package, ShoppingBag, TrendingUp } from 'lucide-react'
+import AccountShell, { AccountLoading } from '../components/AccountShell'
+import { Empty, Motif } from '../components/Motif'
+import type { MotifName } from '../lib/motif-sizes'
 import { useAuth } from '../contexts/AuthContext'
 import { supabase } from '../lib/supabase'
 
@@ -36,7 +39,7 @@ export default function BayiPanel() {
   }, [authLoading, user, musteriData?.musteri_tipi, navigate, loadDealer])
 
   if (authLoading || state === 'loading') {
-    return <main className="shop-container py-16 text-center" role="status">Bayi hesabı yükleniyor…</main>
+    return <AccountLoading />
   }
   if (!user || musteriData?.musteri_tipi !== 'bayi') return null
 
@@ -46,37 +49,19 @@ export default function BayiPanel() {
       : state === 'missing'
         ? 'Bu hesaba bağlı bayi kaydı bulunamadı.'
         : 'Bayi hesabı şu anda doğrulanamadı.'
-    return (
-      <main className="shop-container py-12">
-        <section className="mx-auto max-w-xl rounded-xl border border-amber-200 bg-white p-6 text-center shadow-sm sm:p-8">
-          <h1 className="text-2xl font-bold text-zinc-950">Bayi paneli</h1>
-          <p className="mt-3 text-zinc-700" role="alert">{message}</p>
-          <div className="mt-6 flex flex-wrap justify-center gap-3">
-            {state === 'error' && <button type="button" onClick={() => void loadDealer()} className="shop-btn-primary min-h-11">Tekrar dene</button>}
-            <Link to="/hesabim" className="shop-btn-secondary min-h-11">Hesabıma git</Link>
-          </div>
-        </section>
-      </main>
-    )
+    return <AccountShell title="Bayi paneli"><Empty title="Bayi paneli açılamadı"><p role="alert">{message}</p>
+      <div className="flex flex-wrap justify-center gap-3">{state === 'error' && <button type="button" onClick={() => void loadDealer()} className="button">Tekrar dene</button>}<Link to="/hesabim" className="button ghost">Hesabıma git</Link></div>
+    </Empty></AccountShell>
   }
 
-  return (
-    <main className="shop-container py-8 sm:py-12">
-      <div className="mb-6">
-        <p className="text-sm font-semibold text-orange-700">Bayi hesabı aktif</p>
-        <h1 className="mt-1 break-words text-3xl font-bold text-zinc-950">{dealerName || 'Bayi paneli'}</h1>
-        <p className="mt-3 max-w-2xl text-zinc-600">Ürünleri ve satış birimlerini inceleyin. Kesin fiyat ve stok, sipariş sırasında doğrulanır.</p>
-      </div>
-      <div className="grid gap-4 sm:grid-cols-2">
-        <Link to="/urunler" className="flex min-h-36 items-start gap-4 rounded-xl border border-zinc-200 bg-white p-6 shadow-sm transition hover:border-orange-300 hover:shadow-md">
-          <ShoppingBag className="h-7 w-7 shrink-0 text-orange-700" aria-hidden="true" />
-          <span className="min-w-0"><strong className="block text-lg text-zinc-950">Ürünleri incele</strong><span className="mt-1 block text-sm text-zinc-600">Satış seçeneklerini gör ve sepete ekle.</span></span>
-        </Link>
-        <Link to="/hesabim" className="flex min-h-36 items-start gap-4 rounded-xl border border-zinc-200 bg-white p-6 shadow-sm transition hover:border-orange-300 hover:shadow-md">
-          <Package className="h-7 w-7 shrink-0 text-orange-700" aria-hidden="true" />
-          <span className="min-w-0"><strong className="block text-lg text-zinc-950">Siparişlerim</strong><span className="mt-1 block text-sm text-zinc-600">Sipariş geçmişini ve teslimat bilgilerini görüntüle.</span></span>
-        </Link>
-      </div>
-    </main>
-  )
+  return <AccountShell title={dealerName || 'Bayi paneli'} label="Bayi hesabı aktif" lead="Kesin fiyat ve stok, sipariş sırasında doğrulanır.">
+    <div className="grid gap-4 sm:grid-cols-2">{CARDS.map(({ to, title, text, icon: Icon, motif }) => <Link className="tile" to={to} key={to}>
+      <Motif name={motif} /><Icon size={28} aria-hidden="true" /><h2>{title}</h2><p>{text}</p><ArrowUpRight aria-hidden="true" /></Link>)}</div>
+  </AccountShell>
 }
+
+const CARDS: Array<{ to: string; title: string; text: string; icon: typeof Package; motif: MotifName }> = [
+  { to: '/urunler', title: 'Ürünleri incele', text: 'Satış seçeneklerini görün ve sepete ekleyin.', icon: ShoppingBag, motif: 'color-upper' },
+  { to: '/hesabim', title: 'Siparişlerim', text: 'Sipariş geçmişi ve teslimat bilgileri.', icon: Package, motif: 'oil-upper' },
+  { to: '/bayi-dashboard', title: 'Satış özeti', text: 'Son satış kayıtlarınız ve toplamları.', icon: TrendingUp, motif: 'delight-upper' },
+]

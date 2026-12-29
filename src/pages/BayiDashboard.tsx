@@ -2,8 +2,9 @@ import { useCallback, useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useAuth } from '../contexts/AuthContext'
 import { supabase } from '../lib/supabase'
-import { Store, ShoppingCart, Package, TrendingUp, LogOut } from 'lucide-react'
-import toast from 'react-hot-toast'
+import { CalendarDays, Package, TrendingUp } from 'lucide-react'
+import AccountShell, { AccountLoading } from '../components/AccountShell'
+import { Empty } from '../components/Motif'
 import { formatPrice } from '../lib/currency'
 
 interface BayiData {
@@ -22,7 +23,7 @@ interface SatisData {
 }
 
 export default function BayiDashboard() {
-  const { user, loading: authLoading, signOut } = useAuth()
+  const { user, loading: authLoading } = useAuth()
   const navigate = useNavigate()
   const [bayi, setBayi] = useState<BayiData | null>(null)
   const [satislar, setSatislar] = useState<SatisData[]>([])
@@ -117,147 +118,23 @@ export default function BayiDashboard() {
     }
   }, [authLoading, loadBayiData, navigate, user])
 
-  async function handleSignOut() {
-    try {
-      await signOut()
-      toast.success('Çıkış yapıldı')
-      navigate('/giris')
-    } catch (error) {
-      console.error('Çıkış hatası:', error)
-      navigate('/giris')
-    }
-  }
-
-  if (authLoading || loading) {
-    return (
-      <div className="min-h-screen flex items-center justify-center">
-        <div className="w-12 h-12 border-4 border-orange-600 border-t-transparent rounded-full animate-spin" />
-      </div>
-    )
-  }
-
-  if (loadError) {
-    return <main className="shop-container py-16 text-center" role="alert"><p>Bayi satışları yüklenemedi.</p><button type="button" onClick={() => void loadBayiData()} className="shop-btn-primary mt-4 min-h-11">Tekrar dene</button></main>
-  }
-
+  if (authLoading || loading) return <AccountLoading />
+  if (loadError) return <AccountShell title="Bayi satışlarım"><Empty title="Bayi satışları yüklenemedi"><p role="alert">Bağlantıyı kontrol edip tekrar deneyin.</p><button type="button" onClick={() => void loadBayiData()} className="button">Tekrar dene</button></Empty></AccountShell>
   if (!bayi) return null
 
-  return (
-    <div className="min-h-screen bg-gray-50">
-      <div className="bg-white shadow">
-        <div className="container mx-auto px-4 py-4">
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-            <div className="flex min-w-0 items-center gap-3">
-              <div className="w-12 h-12 bg-brand rounded-full flex items-center justify-center">
-                <Store className="w-6 h-6 text-white" />
-              </div>
-              <div className="min-w-0">
-                <h1 className="break-words text-xl font-bold text-gray-900">{bayi.bayi_adi}</h1>
-                <p className="text-sm text-gray-600">Bayii Kodu: {bayi.bayii_kodu}</p>
-              </div>
-            </div>
-            <button
-              onClick={handleSignOut}
-              className="flex min-h-11 items-center justify-center gap-2 self-start rounded-lg px-4 py-2 text-gray-700 transition hover:bg-gray-100 hover:text-gray-900 sm:self-auto"
-            >
-              <LogOut className="w-5 h-5" />
-              Çıkış
-            </button>
-          </div>
-        </div>
-      </div>
-
-      <div className="container mx-auto px-4 py-8">
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mb-8">
-          <div className="bg-white rounded-lg shadow p-6">
-            <div className="flex items-center justify-between mb-4">
-              <h3 className="text-sm font-medium text-gray-600">Son 10 satışın toplamı</h3>
-              <TrendingUp className="w-8 h-8 text-green-500" />
-            </div>
-            <p className="text-3xl font-bold text-gray-900">
-              {formatPrice(stats.toplamSatis)}
-            </p>
-          </div>
-
-          <div className="bg-white rounded-lg shadow p-6">
-            <div className="flex items-center justify-between mb-4">
-              <h3 className="text-sm font-medium text-gray-600">Bu ay (son 10 kayıtta)</h3>
-              <ShoppingCart className="w-8 h-8 text-blue-500" />
-            </div>
-            <p className="text-3xl font-bold text-gray-900">
-              {formatPrice(stats.buAySatis)}
-            </p>
-          </div>
-
-          <div className="bg-white rounded-lg shadow p-6">
-            <div className="flex items-center justify-between mb-4">
-              <h3 className="text-sm font-medium text-gray-600">Son 10 satışta ürün</h3>
-              <Package className="w-8 h-8 text-orange-500" />
-            </div>
-            <p className="text-3xl font-bold text-gray-900">
-              {stats.toplamUrun} Adet
-            </p>
-          </div>
-        </div>
-
-        <div className="bg-white rounded-lg shadow">
-          <div className="p-6 border-b border-gray-200">
-            <h2 className="text-xl font-bold text-gray-900">Son Satışlar</h2>
-          </div>
-
-          {satislar.length === 0 ? (
-            <div className="p-12 text-center">
-              <ShoppingCart className="w-16 h-16 text-gray-400 mx-auto mb-4" />
-              <p className="text-gray-600">Henüz satış kaydı bulunmuyor</p>
-            </div>
-          ) : (
-            <div className="overflow-x-auto" role="region" tabIndex={0} aria-label="Son satışlar tablosu, yatay kaydırılabilir">
-              <table className="min-w-full divide-y divide-gray-200">
-                <thead className="bg-gray-50">
-                  <tr>
-                    <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                      Tarih
-                    </th>
-                    <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                      Ürün Adedi
-                    </th>
-                    <th className="px-6 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">
-                      Toplam Tutar
-                    </th>
-                  </tr>
-                </thead>
-                <tbody className="bg-white divide-y divide-gray-200">
-                  {satislar.map((satis) => (
-                    <tr key={satis.id} className="hover:bg-gray-50">
-                      <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900">
-                        {new Date(satis.satis_tarihi).toLocaleDateString('tr-TR', {
-                          year: 'numeric',
-                          month: 'long',
-                          day: 'numeric'
-                        })}
-                      </td>
-                      <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-600">
-                        {satis.urun_adedi} Adet
-                      </td>
-                      <td className="px-6 py-4 whitespace-nowrap text-right text-sm font-semibold text-gray-900">
-                        {formatPrice(Number(satis.toplam_tutar))}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </div>
-
-        <div className="mt-8 bg-blue-50 rounded-lg p-6">
-          <h3 className="text-lg font-semibold text-blue-900 mb-2">İletişim Bilgileri</h3>
-          <div className="space-y-1 break-words text-blue-800">
-            <p>Yetkili: {bayi.yetkili_kisi}</p>
-            <p>Email: <span className="break-all">{bayi.email}</span></p>
-          </div>
-        </div>
-      </div>
+  return <AccountShell title="Bayi satışlarım" label={`Bayi kodu: ${bayi.bayii_kodu}`} lead={bayi.bayi_adi}>
+    <div className="stats">
+      <div><TrendingUp size={22} aria-hidden="true" /><span><b>{formatPrice(stats.toplamSatis)}</b>Son 10 satışın toplamı</span></div>
+      <div><CalendarDays size={22} aria-hidden="true" /><span><b>{formatPrice(stats.buAySatis)}</b>Bu ay (son 10 kayıtta)</span></div>
+      <div><Package size={22} aria-hidden="true" /><span><b>{stats.toplamUrun} adet</b>Son 10 satışta ürün</span></div>
     </div>
-  )
+    <h2 className="sub">Son satışlar</h2>
+    {satislar.length === 0 ? <Empty title="Henüz satış kaydı yok"><p>Satışlarınız kaydedildiğinde burada görünür.</p></Empty>
+      : <div className="tableBox" role="region" tabIndex={0} aria-label="Son satışlar"><table><thead><tr><th scope="col">Tarih</th><th scope="col">Ürün adedi</th><th scope="col">Toplam tutar</th></tr></thead>
+        <tbody>{satislar.map(satis => <tr key={satis.id}>
+          <td data-label="Tarih">{new Date(satis.satis_tarihi).toLocaleDateString('tr-TR', { year: 'numeric', month: 'long', day: 'numeric' })}</td>
+          <td data-label="Ürün adedi">{satis.urun_adedi} adet</td><td data-label="Toplam tutar"><b>{formatPrice(Number(satis.toplam_tutar))}</b></td>
+        </tr>)}</tbody></table></div>}
+    <div className="order"><b className="serif">İletişim bilgileri</b><p className="break-words">Yetkili: {bayi.yetkili_kisi}<br />E-posta: {bayi.email}</p></div>
+  </AccountShell>
 }

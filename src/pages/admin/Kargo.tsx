@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { supabase } from '../../lib/supabase'
+import { formatPrice } from '../../lib/currency'
 import { Package, Truck, X, Copy, Check } from 'lucide-react'
 import toast from 'react-hot-toast'
 
@@ -273,7 +274,7 @@ export default function AdminKargo() {
 
                           <div className="text-sm text-gray-600 space-y-1">
                             <p>Tarih: {new Date(siparis.olusturma_tarihi).toLocaleDateString('tr-TR')}</p>
-                            <p>Tutar: {siparis.toplam_tutar} TL</p>
+                            <p>Tutar: {formatPrice(Number(siparis.toplam_tutar))}</p>
 
                             {siparis.kargo_firmasi && (
                               <div className="mt-2 pt-2 border-t border-gray-100">

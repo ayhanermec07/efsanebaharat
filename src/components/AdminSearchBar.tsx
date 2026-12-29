@@ -52,10 +52,10 @@ export default function AdminSearchBar({
   }
 
   return (
-    <div className="w-full max-w-2xl mx-auto mb-8">
+    <div className="mb-6 w-full max-w-2xl">
       <div className="relative">
         {/* Ana Arama Çubuğu */}
-        <div className="flex items-center bg-white rounded-full shadow-lg hover:shadow-xl transition-shadow border border-gray-200">
+        <div className="flex items-center bg-white rounded-full border border-gray-200">
           <Search className="w-5 h-5 text-gray-400 ml-4" />
           
           <input
@@ -65,7 +65,7 @@ export default function AdminSearchBar({
             onKeyDown={handleKeyDown}
             onFocus={() => query && setShowSuggestions(true)}
             placeholder={placeholder}
-            className="flex-1 px-4 py-3 outline-none text-gray-900 placeholder-gray-500 bg-transparent"
+            className="min-w-0 flex-1 px-4 py-3 outline-none text-gray-900 placeholder-gray-500 bg-transparent"
           />
 
           {query && (

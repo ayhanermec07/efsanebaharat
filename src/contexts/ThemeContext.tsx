@@ -28,8 +28,8 @@ interface ThemeContextType {
 }
 
 const defaultLogo: LogoSettings = {
-    url: '/logos/efsane-baharat.webp',
-    width: 164,
+    url: '/logos/efsane-baharat.svg',
+    width: 240,
 }
 
 const defaultSiteInfo: SiteInfoSettings = {
@@ -44,7 +44,7 @@ const defaultSiteInfo: SiteInfoSettings = {
 const normalizeLogo = (value: unknown): LogoSettings => {
     const setting = value && typeof value === 'object' ? value as Partial<LogoSettings> & { format?: string } : {}
     // Önceki kayıtlar ayrı firma adının yanında gösterilen kare simge içindi.
-    if (setting.format !== 'wordmark') return defaultLogo
+    if (setting.format !== 'wordmark' || setting.url === '/logos/efsane-baharat.webp') return defaultLogo
     const requestedWidth = Number(setting.width)
 
     return {

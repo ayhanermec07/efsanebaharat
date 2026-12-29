@@ -3,6 +3,7 @@ import MediaTransferStatus from '../../components/admin/MediaTransferStatus'
 import XmlOrderOptionsPanel from '../../components/admin/XmlOrderOptionsPanel'
 import { useEffect, useState, useCallback } from 'react'
 import { supabase } from '../../lib/supabase'
+import { formatPrice } from '../../lib/currency'
 import { FileCode, RefreshCw, Download, Copy, Check, Key, Eye, EyeOff, Package, CheckCircle, XCircle, AlertTriangle, Activity, UploadCloud, Power, Trash2 } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { generateXMLContent, downloadXML, generateSecureToken, copyToClipboard, XMLProduct } from '../../utils/xmlGenerator'
@@ -822,8 +823,8 @@ export default function XMLYonetim() {
 
     return (
         <div className="max-w-6xl">
-            <div className="flex items-center justify-between mb-8">
-                <div className="flex items-center gap-3">
+            <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
+                <div className="flex min-w-0 flex-wrap items-center gap-3">
                     <FileCode className="w-8 h-8 text-orange-600" />
                     <h1 className="text-3xl font-bold text-gray-900">Bayi XML Yönetimi</h1>
                     <MediaTransferStatus />
@@ -1365,7 +1366,7 @@ export default function XMLYonetim() {
                                         <td className="px-4 py-3 text-sm text-gray-600">
                                             {product.birim_adedi} {product.birim_turu.toUpperCase()}
                                         </td>
-                                        <td className="px-4 py-3 text-sm text-gray-600">{product.fiyat.toFixed(2)} ₺</td>
+                                        <td className="px-4 py-3 text-sm text-gray-600">{formatPrice(product.fiyat)}</td>
                                         <td className="px-4 py-3 text-sm text-gray-600">
                                             {product.stok_miktari} {product.stok_birimi.toUpperCase()}
                                         </td>

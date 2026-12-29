@@ -1,5 +1,6 @@
 import { useEffect, useState, useCallback } from 'react'
 import { supabase } from '../../lib/supabase'
+import { formatPrice } from '../../lib/currency'
 import { BarChart3, Download, Calendar, Filter, TrendingUp, DollarSign, Package } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { dealerSalesCsv } from '../../lib/dealer-sales-csv'
@@ -190,7 +191,7 @@ export default function AdminBayiSatislari() {
   }
 
   return (
-    <div className="p-8">
+    <div className="min-w-0">
       {/* Header */}
       <div className="mb-8">
         <h1 className="text-3xl font-bold text-gray-800 flex items-center gap-3">
@@ -209,7 +210,7 @@ export default function AdminBayiSatislari() {
             <div>
               <p className="text-sm text-gray-600 mb-1">Toplam Satış</p>
               <p className="text-2xl font-bold text-gray-800">
-                {stats.toplamSatis.toFixed(2)} ₺
+                {formatPrice(stats.toplamSatis)}
               </p>
             </div>
             <div className="w-12 h-12 bg-green-100 rounded-full flex items-center justify-center">
@@ -310,7 +311,7 @@ export default function AdminBayiSatislari() {
               title="CSV indir (Excel ile açılır)"
             >
               <Download className="w-4 h-4" />
-              CSV indir
+              <span className="whitespace-nowrap">CSV indir</span>
             </button>
           </div>
         </div>
@@ -373,7 +374,7 @@ export default function AdminBayiSatislari() {
                       {satis.urun_adedi}
                     </td>
                     <td className="px-6 py-4 whitespace-nowrap text-right text-sm font-semibold text-gray-900">
-                      {satis.toplam_tutar.toFixed(2)} ₺
+                      {formatPrice(satis.toplam_tutar)}
                     </td>
                   </tr>
                 ))}

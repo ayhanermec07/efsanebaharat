@@ -93,7 +93,7 @@ test.beforeEach(async ({ page }) => {
   page.on('dialog', dialog => dialog.accept())
   await page.goto('/giris')
   await page.getByLabel('E-posta').fill(email)
-  await page.getByLabel('Şifre').fill(password)
+  await page.getByLabel('Şifre', { exact: true }).fill(password)
   await page.getByRole('button', { name: 'Giriş yap', exact: true }).click()
   await expect(page).toHaveURL('http://127.0.0.1:4173/', { timeout: 20_000 })
 })

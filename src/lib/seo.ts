@@ -61,6 +61,22 @@ export const publicPages: Record<string, { title: string; description: string }>
     title: 'Kampanyalı Baharat ve Aktar Ürünleri | Efsane Baharat',
     description: 'Efsane Baharat\'taki güncel indirimler ve kampanyalı ürünler.'
   },
+  '/tarifler': {
+    title: 'Tarif Defteri: Baharatlı Tarifler | Efsane Baharat',
+    description: 'Pul biberli çılbır, zerdeçallı bademli pilav ve güllü limonata: malzemeleri ve adım adım hazırlanışıyla baharatlı tarifler.'
+  },
+  '/tarif/pul-biberli-cilbir': {
+    title: 'Pul biberli çılbır Tarifi | Efsane Baharat',
+    description: 'Süzme yoğurt, poşe yumurta ve köpürtülmüş tereyağında pul biberle 15 dakikada çılbır tarifi.'
+  },
+  '/tarif/zerdecalli-bademli-pilav': {
+    title: 'Zerdeçallı bademli pilav Tarifi | Efsane Baharat',
+    description: 'Basmati pirinci, zerdeçal ve kavrulmuş file bademle 30 dakikada altın renkli pilav tarifi.'
+  },
+  '/tarif/gullu-limonata': {
+    title: 'Güllü limonata Tarifi | Efsane Baharat',
+    description: 'Demlenmiş gül goncası, taze limon ve naneyle 20 dakikada güllü limonata tarifi.'
+  },
   '/bize-ulasin': {
     title: 'İletişim | Efsane Baharat Antalya',
     description: 'Efsane Baharat ile WhatsApp, telefon veya iletişim formu üzerinden iletişime geçin. Sipariş, iade ve bayilik soruları için bize yazın.'
@@ -83,6 +99,7 @@ const privatePageTitles: Record<string, string> = {
   '/giris': 'Giriş',
   '/kayit': 'Kayıt',
   '/sepet': 'Sepetim',
+  '/favoriler': 'Favorilerim',
   '/hesabim': 'Hesabım',
   '/sorularim': 'Sorularım',
   '/bayi-panel': 'Bayi Paneli',

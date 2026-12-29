@@ -11,9 +11,9 @@ export default function Layout() {
   }, [location.pathname, location.search])
 
   return (
-    <div className="anadolu-ui anadolu-store shop-shell flex min-h-screen min-w-0 flex-col">
+    <div className="anadolu-ui anadolu-store magaza flex min-h-screen min-w-0 flex-col">
       <Header />
-      <main className="flex-1 min-w-0">
+      <main className="min-w-0 flex-1">
         <Outlet />
       </main>
       <Footer />

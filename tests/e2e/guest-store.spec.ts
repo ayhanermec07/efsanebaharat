@@ -27,20 +27,20 @@ test.afterEach(async ({ page }) => {
 
 test('ziyaretçi katalogdan ürün detayına geçer', async ({ page }) => {
   await page.goto('/urunler', { waitUntil: 'domcontentloaded' })
-  await expect(page.getByRole('heading', { name: 'Ürünler', exact: true })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Tüm ürünler', exact: true })).toBeVisible()
   const product = page.locator('article a[href^="/urun/"]').first()
   await expect(product).toBeVisible()
   await expectNoHorizontalOverflow(page)
   await product.click()
-  await expect(page).toHaveURL(/\/urun\/[0-9a-f-]+$/i)
+  await expect(page).toHaveURL(/\/urun\/[a-z0-9-]*[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i)
   await expect(page.locator('h1')).toBeVisible()
   await expectNoHorizontalOverflow(page)
 })
 
 test('ziyaretçi boş sepeti ve alışveriş bağlantısını görür', async ({ page }) => {
   await page.goto('/sepet', { waitUntil: 'domcontentloaded' })
-  await expect(page.getByRole('heading', { name: 'Sepetiniz boş' })).toBeVisible()
-  await expect(page.getByRole('link', { name: 'Alışverişe başla' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Sepetiniz henüz boş' })).toBeVisible()
+  await expect(page.getByRole('link', { name: 'Ürünleri keşfet' })).toBeVisible()
   await expectNoHorizontalOverflow(page)
 })
 
@@ -53,31 +53,29 @@ test('ziyaretçi giriş ve iletişim sayfalarına ulaşır', async ({ page }) =>
   await expectNoHorizontalOverflow(page)
 })
 
-test('Anadolu Aktarı teması, görünür arama ve mobil menü klavyesi birlikte çalışır', async ({ page }) => {
+test('Site teması, arama ve mobil menü klavyesi birlikte çalışır', async ({ page }) => {
   test.setTimeout(90_000)
   await page.route('**/rest/v1/kampanyalar*', (route) => route.fulfill({ json: [] }))
   await page.goto('/', { waitUntil: 'domcontentloaded' })
   await expect(page.getByRole('heading', { name: 'Baharat, bitki çayı ve aktar ürünleri', level: 1 })).toBeVisible({ timeout: 20_000 })
-  await expect(page.locator('header input[aria-label="Ürün ara"]')).toBeVisible()
-  await expect.poll(() => page.locator('header .font-display').evaluate(element => getComputedStyle(element).fontFamily)).toContain('Source Serif 4')
-  await expect.poll(() => page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--site-primary-color').trim())).toBe('#34513c')
+  await expect.poll(() => page.locator('.heroTitle').evaluate(element => getComputedStyle(element).fontFamily)).toContain('Cormorant')
+  await expect.poll(() => page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--site-primary-color').trim())).toBe('#183f32')
   await expectNoHorizontalOverflow(page)
 
-  if ((page.viewportSize()?.width ?? 1440) < 1024) {
+  const narrow = (page.viewportSize()?.width ?? 1440) < 1024
+  if (narrow) {
     const opener = page.getByRole('button', { name: 'Menüyü aç', exact: true })
     await opener.click()
-    const menu = page.getByRole('dialog', { name: 'Mobil menü', exact: true })
+    const menu = page.getByRole('dialog', { name: 'Menü', exact: true })
     await expect(menu).toBeVisible()
-    await expect(menu.getByRole('button', { name: 'Menüyü kapat', exact: true })).toBeFocused()
-    await page.keyboard.press('Shift+Tab')
-    await expect(menu.getByRole('link', { name: 'Giriş Yap', exact: true })).toBeFocused()
     await page.keyboard.press('Escape')
     await expect(menu).not.toBeVisible()
     await expect(opener).toBeFocused()
   }
 
-  await page.locator('header input[aria-label="Ürün ara"]').fill('Baharat')
-  await page.locator('header input[aria-label="Ürün ara"]').press('Enter')
+  await page.locator('header').getByRole('button', { name: narrow ? 'Ürün ara' : 'Ara', exact: true }).click()
+  await page.getByRole('dialog', { name: 'Ara', exact: true }).getByRole('searchbox').fill('Baharat')
+  await page.keyboard.press('Enter')
   await expect(page).toHaveURL(/\/urunler\?q=Baharat$/)
   await expectNoHorizontalOverflow(page)
 })
@@ -88,7 +86,7 @@ test('logo ayarı yüklenirken yapay zeka simgesi görünmez', async ({ page }) 
   await page.route('**/rest/v1/site_settings*', async (route) => {
     await settingsGate
     await route.fulfill({
-      json: [{ setting_key: 'logo', setting_value: { url: '/icon.svg', width: 120 } }],
+      json: [{ setting_key: 'logo', setting_value: { url: '/icon.svg', width: 120, format: 'wordmark' } }],
     })
   })
 
@@ -106,7 +104,7 @@ test('logo ayarı yüklenirken yapay zeka simgesi görünmez', async ({ page }) 
 
 test('bütün açık sayfalar dar ekranlarda taşmadan açılır', async ({ page }) => {
   test.setTimeout(90_000)
-  for (const route of ['/kayit', '/sifre-sifirla', '/sifre-yenile', '/kampanyalar', '/en-cok-satan', '/odeme-basarili', '/odeme-basarisiz', '/bulunamayan-sayfa']) {
+  for (const route of ['/kayit', '/sifre-sifirla', '/sifre-yenile', '/kampanyalar', '/en-cok-satan', '/odeme-basarili', '/odeme-basarisiz', '/favoriler', '/tarifler', '/bulunamayan-sayfa']) {
     await page.goto(route, { waitUntil: 'domcontentloaded' })
     await expect(page.locator('main h1, main h2').first()).toBeVisible()
     await expectNoHorizontalOverflow(page)

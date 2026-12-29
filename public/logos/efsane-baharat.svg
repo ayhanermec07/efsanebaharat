@@ -1,0 +1,45 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 808 160" width="808" height="160" role="img" aria-labelledby="name">
+  <title id="name">Efsane Baharat</title>
+  <defs>
+    <path id="a" fill-rule="evenodd" d="M48 34h2l-1 42q0 10 9-1l2 3q-8 14-17 14-9 0-8-18Q27 92 14 92 0 92 0 72 0 52 16 40q12-9 25-3ZM35 45q-2-6-7-6-7 0-11 13-5 14-2 25 2 10 11 2 9-10 9-26Z"/>
+    <path id="petal" fill-rule="evenodd" d="M0-25Q-12-12 0-4Q12-12 0-25M0-18Q-4-12 0-8Q4-12 0-18"/>
+    <g id="sprig">
+      <path d="M28 1C78-18 104 11 215-6 133 16 82-9 30 5Z"/>
+      <path d="M40-3Q56-24 76-17C62-15 61-5 40-3M56 0Q72 15 94 6C77 8 74-4 56 0M83-4Q100-17 117-10Q109-10 101-6Q94-2 83-4"/>
+      <circle cx="88" cy="-14" r="3.8" fill="#993b24"/>
+      <circle cx="226" cy="-8" r="3.6"/>
+    </g>
+  </defs>
+  <g fill="#183f32" transform="translate(22 2) skewX(-10)">
+    <!-- Efsane -->
+    <path d="M-1 14Q8 5 30 7Q57 10 68 6L66 29H62C60 12 53 15 36 13Q32 13 32 19V44H40Q52 44 53 32H57V61H53Q52 49 40 49H32V76C32 86 35 86 42 86Q60 86 68 65H72L67 91Q31 87 0 92V87Q15 85 15 78V22Q15 10 1 18Z"/>
+    <path d="M68 42V38L78 35C78 14 88 0 106 0Q121 0 121 10C121 20 107 19 107 11Q107 4 103 4C95 4 92 13 92 36H106L104 42H92V82C92 104 81 122 64 122Q51 122 51 113C51 104 64 104 65 113Q66 121 72 115Q78 110 78 85V42Z"/>
+    <path d="M143 45C143 54 132 54 130 46Q129 38 123 39C115 39 113 47 119 53L132 64C145 76 135 92 116 92Q99 92 99 81C99 72 111 72 112 81Q113 89 120 88C128 87 130 79 124 74L111 63C99 51 107 35 126 35Q143 35 143 45Z"/>
+    <use xlink:href="#a" x="147"/>
+    <path d="M207 49Q215 35 224 35 233 35 231 53 240 35 252 35 264 35 263 50L262 76Q262 86 271 75L273 78Q265 92 256 92 247 92 248 79L249 52Q249 39 239 49 231 58 231 73V89L217 92V50Q217 41 209 52Z"/>
+    <path fill-rule="evenodd" transform="translate(3)" d="M288 66Q289 83 301 83 310 83 318 73L321 76Q312 92 295 92 273 92 273 68C273 50 286 35 304 35 330 35 328 62 288 66ZM288 62C306 58 310 39 303 39Q291 39 288 62Z"/>
+    <!-- Baharat -->
+    <path fill-rule="evenodd" transform="translate(20)" d="M341 27C340 12 362 5 389 5 410 5 425 11 425 24Q425 40 401 45C437 48 433 90 387 90H343V86Q360 85 360 76V14L377 9V77Q377 86 386 85C414 85 418 44 381 48V43C412 44 415 9 389 10 364 10 349 17 354 24 365 38 341 43 341 27Z"/>
+    <use xlink:href="#a" x="454"/>
+    <path transform="translate(25)" d="M490 10V7L512 0 511 53Q520 35 532 35 544 35 543 50L542 76Q542 86 551 75L553 78Q545 92 536 92 527 92 528 79L529 52Q529 39 519 49 511 58 511 73V89L497 92V17Q497 10 490 10Z"/>
+    <use xlink:href="#a" x="582"/>
+    <path transform="translate(28)" d="M614 49Q622 35 631 35 640 35 638 55 646 35 655 35C668 35 663 56 652 50Q646 46 642 57 638 65 638 74V89L624 92V50Q624 41 616 52Z"/>
+    <use xlink:href="#a" x="692"/>
+    <path transform="translate(32)" d="M719 42L720 38Q733 33 741 18H744V36H758L756 42H744V74Q744 90 757 74L760 77Q752 92 740 92 730 92 730 79V42Z"/>
+  </g>
+  <g transform="translate(404 132)" fill="#ad7936">
+    <use xlink:href="#sprig"/>
+    <use xlink:href="#sprig" transform="scale(-1 1)"/>
+    <g fill="#993b24">
+      <use xlink:href="#petal"/>
+      <use xlink:href="#petal" transform="rotate(45)"/>
+      <use xlink:href="#petal" transform="rotate(90)"/>
+      <use xlink:href="#petal" transform="rotate(135)"/>
+      <use xlink:href="#petal" transform="rotate(180)"/>
+      <use xlink:href="#petal" transform="rotate(225)"/>
+      <use xlink:href="#petal" transform="rotate(270)"/>
+      <use xlink:href="#petal" transform="rotate(315)"/>
+    </g>
+    <circle r="3.2"/>
+  </g>
+</svg>

@@ -2,6 +2,7 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { supabase } from '../../lib/supabase'
+import { formatPrice } from '../../lib/currency'
 import {
   Package,
   ShoppingCart,
@@ -159,7 +160,7 @@ export default function Dashboard() {
   const mainStats = [
     {
       title: 'Toplam Gelir',
-      value: `${stats.toplamGelir.toFixed(2)} TL`,
+      value: formatPrice(stats.toplamGelir),
       icon: TrendingUp,
       color: 'bg-green-500',
       link: '/admin/siparisler'
@@ -291,7 +292,7 @@ export default function Dashboard() {
                   {/* @ts-ignore Recharts React type compatibility */}
                   <Tooltip />
                   {/* @ts-ignore Recharts React type compatibility */}
-                  <Bar dataKey="toplam_satis" fill="#34513c" name="Satış Adedi" />
+                  <Bar dataKey="toplam_satis" fill="#183f32" name="Satış Adedi" />
                 </BarChart>
               </ResponsiveContainer>
             ) : (
@@ -317,7 +318,7 @@ export default function Dashboard() {
                   {/* @ts-ignore Recharts React type compatibility */}
                   <Tooltip />
                   {/* @ts-ignore Recharts React type compatibility */}
-                  <Bar dataKey="ziyaret_sayisi" fill="#a84b2b" name="Ziyaret" />
+                  <Bar dataKey="ziyaret_sayisi" fill="#993b24" name="Ziyaret" />
                 </BarChart>
               </ResponsiveContainer>
             ) : (
@@ -374,11 +375,11 @@ export default function Dashboard() {
                   {/* @ts-ignore Recharts React type compatibility */}
                   <YAxis />
                   {/* @ts-ignore Recharts React type compatibility */}
-                  <Tooltip formatter={(value) => `${value} TL`} />
+                  <Tooltip formatter={(value) => formatPrice(Number(value))} />
                   {/* @ts-ignore Recharts React type compatibility */}
                   <Legend />
                   {/* @ts-ignore Recharts React type compatibility */}
-                  <Line type="monotone" dataKey="tutar" stroke="#5b7a51" strokeWidth={2} name="Satış (TL)" dot={{ fill: '#5b7a51' }} />
+                  <Line type="monotone" dataKey="tutar" stroke="#183f32" strokeWidth={2} name="Satış (TL)" dot={{ fill: '#183f32' }} />
                 </LineChart>
               </ResponsiveContainer>
             ) : (
@@ -402,11 +403,11 @@ export default function Dashboard() {
                   {/* @ts-ignore Recharts React type compatibility */}
                   <YAxis />
                   {/* @ts-ignore Recharts React type compatibility */}
-                  <Tooltip formatter={(value) => `${value} TL`} />
+                  <Tooltip formatter={(value) => formatPrice(Number(value))} />
                   {/* @ts-ignore Recharts React type compatibility */}
                   <Legend />
                   {/* @ts-ignore Recharts React type compatibility */}
-                  <Bar dataKey="tutar" fill="#5b7a51" name="Aylık Satış (TL)" />
+                  <Bar dataKey="tutar" fill="#183f32" name="Aylık Satış (TL)" />
                 </BarChart>
               </ResponsiveContainer>
             ) : (

@@ -1,7 +1,8 @@
 import { useState } from 'react'
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import toast from 'react-hot-toast'
-import { LogIn, ShieldCheck, Store, User } from 'lucide-react'
+import { ArrowRight, Award, LogIn } from 'lucide-react'
+import AuthBox, { PasswordField } from '../components/AuthBox'
 import { useAuth } from '../contexts/AuthContext'
 import { supabase } from '../lib/supabase'
 import { loginDestination } from '../lib/login-redirect'
@@ -78,116 +79,19 @@ export default function Giris() {
     }
   }
 
-  return (
-    <div className="shop-container py-8 sm:py-12">
-      <div className="mx-auto grid max-w-5xl overflow-hidden rounded-lg border border-zinc-200 bg-white shadow-lg lg:grid-cols-[0.95fr_1.05fr]">
-        <section className="relative hidden min-h-[520px] overflow-hidden bg-brand-soft p-8 text-brand-ink lg:block">
-          <div className="relative flex h-full flex-col justify-between">
-            <div>
-              <div className="shop-eyebrow">
-                <ShieldCheck className="h-4 w-4" />
-                Güvenli hesap erişimi
-              </div>
-              <h1 className="mt-5 text-4xl font-bold leading-tight">Efsane Baharat hesabınızla hızlı sipariş verin.</h1>
-              <p className="mt-4 text-sm leading-7 text-brand-muted">
-                Hesabınız güvenle doğrulanır; sepetiniz ve size özel fiyatlarınız giriş yaptıktan sonra gösterilir.
-              </p>
-            </div>
-            <div className="grid grid-cols-2 gap-3 text-sm">
-              <div className="rounded-lg border border-brand-line bg-brand-paper p-4 font-bold">Bayi fiyatları</div>
-              <div className="rounded-lg border border-brand-line bg-brand-paper p-4 font-bold">Sipariş takibi</div>
-            </div>
-          </div>
-        </section>
-
-        <section className="p-5 sm:p-8">
-          <div className="mb-7 text-center sm:text-left">
-            <div className="mx-auto mb-4 grid h-12 w-12 place-items-center rounded-lg bg-emerald-800 text-white sm:mx-0">
-              <LogIn className="h-6 w-6" />
-            </div>
-            <h2 className="text-3xl font-bold text-zinc-950">Giriş yap</h2>
-            <p className="mt-2 text-sm leading-6 text-zinc-500">Hesabınıza girin ve alışverişe kaldığınız yerden devam edin.</p>
-          </div>
-
-          <div className="mb-5 grid grid-cols-2 gap-2 rounded-lg bg-zinc-100 p-1">
-            <button
-              type="button"
-              onClick={() => setGirisTipi('musteri')}
-              className={`flex min-h-[42px] items-center justify-center gap-2 rounded-md text-sm font-bold transition ${girisTipi === 'musteri' ? 'bg-white text-zinc-950 shadow-sm' : 'text-zinc-600'}`}
-            >
-              <User className="h-4 w-4" />
-              Müşteri
-            </button>
-            <button
-              type="button"
-              onClick={() => setGirisTipi('bayi')}
-              className={`flex min-h-[42px] items-center justify-center gap-2 rounded-md text-sm font-bold transition ${girisTipi === 'bayi' ? 'bg-white text-zinc-950 shadow-sm' : 'text-zinc-600'}`}
-            >
-              <Store className="h-4 w-4" />
-              Bayi
-            </button>
-          </div>
-
-          {error && <div role="alert" className="mb-5 rounded-lg border border-red-100 bg-red-50 p-4 text-sm font-semibold text-red-700">{error}</div>}
-
-          <form onSubmit={handleSubmit} className="space-y-4">
-            {girisTipi === 'bayi' && (
-              <label className="block">
-                <span className="mb-1.5 block text-sm font-bold text-zinc-700">Bayii kodu *</span>
-                <input
-                  type="text"
-                  value={bayiiKodu}
-                  onChange={(e) => setBayiiKodu(e.target.value.toUpperCase())}
-                  required
-                  className="shop-input font-mono"
-                  placeholder="BAY123456"
-                  minLength={5}
-                />
-              </label>
-            )}
-
-            <label className="block">
-              <span className="mb-1.5 block text-sm font-bold text-zinc-700">E-posta</span>
-              <input type="email" autoComplete="username" value={email} onChange={(e) => setEmail(e.target.value)} required className="shop-input" placeholder="ornek@email.com" />
-            </label>
-
-            <label className="block">
-              <span className="mb-1.5 block text-sm font-bold text-zinc-700">Şifre</span>
-              <input type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} required className="shop-input" placeholder="********" />
-            </label>
-
-            <button type="submit" disabled={loading} className="shop-btn-primary w-full">
-              {loading ? (
-                <>
-                  <span className="h-5 w-5 animate-spin rounded-full border-2 border-white border-t-transparent" />
-                  Giriş yapılıyor...
-                </>
-              ) : (
-                <>
-                  {girisTipi === 'bayi' ? <Store className="h-5 w-5" /> : <User className="h-5 w-5" />}
-                  {girisTipi === 'bayi' ? 'Bayi olarak giriş yap' : 'Giriş yap'}
-                </>
-              )}
-            </button>
-          </form>
-
-          <div className="mt-4 text-center sm:text-right">
-            <Link to="/sifre-sifirla" className="inline-flex min-h-11 items-center font-semibold text-emerald-800 underline-offset-4 hover:underline focus-visible:rounded focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700">
-              Şifremi unuttum
-            </Link>
-          </div>
-
-          <div className="mt-6 text-center text-sm text-zinc-600">
-            {girisTipi === 'musteri' ? (
-              <p>
-                Hesabınız yok mu? <Link to="/kayit" className="font-bold text-emerald-800 hover:text-orange-800">Kayıt ol</Link>
-              </p>
-            ) : (
-              <p>Bayi hesabı için yönetici tarafından oluşturulan bilgilerle giriş yapın.</p>
-            )}
-          </div>
-        </section>
-      </div>
+  return <AuthBox icon={LogIn} title="Giriş yap" lead="Alışverişe kaldığınız yerden devam edin.">
+    <div className="segment wide" role="group" aria-label="Hesap türü">
+      <button type="button" aria-pressed={girisTipi === 'musteri'} className={girisTipi === 'musteri' ? 'on' : ''} onClick={() => setGirisTipi('musteri')}>Müşteri</button>
+      <button type="button" aria-pressed={girisTipi === 'bayi'} className={girisTipi === 'bayi' ? 'on' : ''} onClick={() => setGirisTipi('bayi')}>Bayi</button>
     </div>
-  )
+    {error && <div role="alert" className="notice bad mb-4"><span>{error}</span></div>}
+    <form onSubmit={handleSubmit} className="form">
+      {girisTipi === 'bayi' && <label>Bayi kodu<input type="text" value={bayiiKodu} onChange={event => setBayiiKodu(event.target.value.toUpperCase())} required placeholder="BAY123456" minLength={5} autoCapitalize="characters" /></label>}
+      <label>E-posta<input type="email" autoComplete="username" value={email} onChange={event => setEmail(event.target.value)} required /></label>
+      <PasswordField label="Şifre" autoComplete="current-password" value={password} onChange={event => setPassword(event.target.value)} required />
+      <Link to="/sifre-sifirla" className="link forgot">Şifremi unuttum</Link>
+      <button type="submit" disabled={loading} aria-busy={loading} className="button w-full">{loading ? 'Giriş yapılıyor…' : girisTipi === 'bayi' ? 'Bayi olarak giriş yap' : 'Giriş yap'}<ArrowRight size={19} aria-hidden="true" /></button>
+    </form>
+    <p className="dealer"><Award size={18} aria-hidden="true" /><span>{girisTipi === 'musteri' ? <>Hesabınız yok mu? <Link to="/kayit" className="link">Kayıt olun</Link></> : 'Bayi hesabı için yönetici tarafından oluşturulan bilgilerle giriş yapın.'}</span></p>
+  </AuthBox>
 }

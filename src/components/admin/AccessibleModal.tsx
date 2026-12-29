@@ -49,7 +49,7 @@ export default function AccessibleModal({ open, title, onClose, children, classN
   if (!open) return null
   return createPortal(<div className="fixed inset-0 z-[70] flex items-start justify-center overflow-y-auto bg-zinc-950/40 p-0 sm:items-center sm:p-4" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose() }}>
     <div ref={dialogRef} role="dialog" aria-modal="true" aria-label={title} tabIndex={-1} className={`anadolu-ui my-0 min-h-[100dvh] w-full bg-brand-paper outline-none sm:my-8 sm:min-h-0 sm:rounded-lg ${className}`}>
-      <div className="flex items-center justify-between gap-3 border-b border-brand-line p-4 sm:p-6"><h2 className="text-xl font-semibold text-brand-ink sm:text-2xl">{title}</h2><button ref={closeRef} type="button" onClick={onClose} className="shop-icon-button" aria-label={closeLabel}><X className="h-5 w-5" aria-hidden="true" /></button></div>
+      <div className="flex items-center justify-between gap-3 border-b border-brand-line p-4 sm:p-6"><h2 className="text-xl font-medium text-brand-ink sm:text-2xl">{title}</h2><button ref={closeRef} type="button" onClick={onClose} className="shop-icon-button" aria-label={closeLabel}><X className="h-5 w-5" aria-hidden="true" /></button></div>
       <div className="max-h-[calc(100dvh-89px)] overflow-y-auto overscroll-contain p-4 sm:max-h-[75dvh] sm:p-6">{children}</div>
     </div>
   </div>, document.body)

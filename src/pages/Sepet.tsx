@@ -1,9 +1,10 @@
-import { ArtDecoration } from '../components/ArtDecoration'
-import { SiteImage } from '../components/SiteImage'
 import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import toast from 'react-hot-toast'
-import { AlertCircle, CreditCard, LockKeyhole, Minus, Plus, RotateCcw, ShoppingBag, Trash2 } from 'lucide-react'
+import { AlertCircle, ArrowRight, ChevronDown, CreditCard, Landmark, Minus, Plus, RotateCcw, ShieldCheck, ShoppingBag, Trash2, Truck } from 'lucide-react'
+import IconButton from '../components/IconButton'
+import { Empty, Motif } from '../components/Motif'
+import { ProductPhoto } from '../components/ProductArt'
 import { availablePaymentMethods, checkoutStorageKey, PAYMENT_METHOD_LABELS, type PaymentMethod, type PaymentSettings } from '../lib/payment-methods'
 import BankTransferDetails from '../components/BankTransferDetails'
 import SellerInformation from '../components/SellerInformation'
@@ -87,9 +88,8 @@ function QuantityInput({ value, min, disabled, onCommit }: { value: number; min:
   }
   return (
     <input
-      type="number"
       inputMode="decimal"
-      min={min}
+      data-min={min}
       value={draft}
       disabled={disabled}
       onChange={(e) => setDraft(e.target.value)}
@@ -97,7 +97,6 @@ function QuantityInput({ value, min, disabled, onCommit }: { value: number; min:
       onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur() }}
       onFocus={(e) => e.target.select()}
       aria-label="Miktar"
-      className="shop-input w-20 text-center font-bold disabled:opacity-60"
     />
   )
 }
@@ -253,298 +252,104 @@ export default function Sepet() {
   }
 
   if (showPaymentIframe && paymentToken) {
-    return (
-      <div className="shop-container py-6 sm:py-8">
-        <div className="mx-auto max-w-5xl">
-          <div className="mb-4 rounded-lg border border-zinc-200 bg-white p-5 shadow-sm">
-            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-              <div>
-                <h1 className="text-2xl font-bold text-zinc-950">Güvenli ödeme</h1>
-                <p className="mt-1 text-sm text-zinc-600">PayTR ödeme ekranı aşağıda açıldı.</p>
-                <p className="mt-1 text-xs text-zinc-600">Bu ekranı kapatmak ödeme girişimini iptal etmez; kesin sonuç ödeme sağlayıcısının bildirimiyle belirlenir.</p>
-              </div>
-              <button
-                type="button"
-                onClick={() => {
-                  setShowPaymentIframe(false)
-                  setPaymentToken('')
-                }}
-                className="shop-btn-secondary"
-              >
-                Ödeme ekranını kapat
-              </button>
-            </div>
-          </div>
-
-          <div className="overflow-hidden rounded-lg border border-zinc-200 bg-white shadow-sm">
-            <iframe
-              src={`https://www.paytr.com/odeme/guvenli/${paymentToken}`}
-              id="paytriframe"
-              title="PayTR Ödeme"
-              frameBorder="0"
-              scrolling="auto"
-              className="h-[720px] w-full sm:h-[800px]"
-            />
-          </div>
-        </div>
+    return <section className="wrap blockSpace">
+      <div className="pageHead"><div><h1>Güvenli ödeme</h1><p>PayTR ödeme ekranı aşağıda açıldı. Bu ekranı kapatmak ödeme girişimini iptal etmez; kesin sonuç ödeme sağlayıcısının bildirimiyle belirlenir.</p></div>
+        <button type="button" className="button ghost" onClick={() => { setShowPaymentIframe(false); setPaymentToken('') }}>Ödeme ekranını kapat</button></div>
+      <div className="payFrame">
+        <iframe src={`https://www.paytr.com/odeme/guvenli/${paymentToken}`} id="paytriframe" title="PayTR Ödeme" frameBorder="0" scrolling="auto" />
       </div>
-    )
+    </section>
   }
 
   if (!canSeePrices({ isAdmin, musteriTipi: musteriData?.musteri_tipi })) {
-    return (
-      <div className="shop-container py-6 sm:py-8">
-        <div className="shop-page-heading mb-6">
-          <div className="shop-eyebrow"><ShoppingBag className="h-4 w-4" />Sepet</div>
-          <h1 className="mt-3 text-3xl font-bold sm:text-4xl">Sepetim</h1>
-        </div>
-        <div className="mx-auto max-w-xl"><PriceLocked /></div>
-      </div>
-    )
+    return <section className="wrap blockSpace"><div className="pageHead"><h1>Sepetim</h1></div><div className="mt-6 max-w-xl"><PriceLocked /></div></section>
   }
 
-  return (
-    <div className="shop-container py-6 sm:py-8">
-      <div className="shop-page-heading mb-6">
-        <div className="flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
-          <div>
-            <div className="shop-eyebrow">
-              <ShoppingBag className="h-4 w-4" />
-              Sepet
+  if (sepetItems.length === 0) {
+    return <section className="wrap blockSpace">
+      {sepetHatasi && <CartError message={sepetHatasi} onRetry={() => { void sepetiYenile() }} />}
+      <div className="lost"><Empty page icon={<Motif name="pouch" />} title="Sepetiniz henüz boş"><p>Sofranıza yakışacak lezzetleri keşfetmeye ne dersiniz?</p><Link to="/urunler" className="button">Ürünleri keşfet<ArrowRight size={19} aria-hidden="true" /></Link></Empty></div>
+    </section>
+  }
+
+  return <section className="wrap blockSpace cartPage">
+    <div className="pageHead"><div><h1>Sepetim</h1><p>Ürünlerinizi kontrol edin, varsa kampanyanızı seçin ve siparişinizi tamamlayın.</p></div>
+      <button type="button" className="textBtn danger" onClick={() => { if (window.confirm('Sepetinizdeki tüm ürünler kaldırılsın mı?')) void sepetiTemizle() }} disabled={sepetMesgul}><Trash2 size={16} aria-hidden="true" />Sepeti temizle</button></div>
+    {sepetHatasi && <CartError message={sepetHatasi} onRetry={() => { void sepetiYenile() }} />}
+    <div className="cartGrid">
+      <div className="min-w-0">
+        {shipping?.freeThreshold && tahminiKargo != null && <div className="freeShip"><Truck size={19} aria-hidden="true" />
+          <span>{ucretsizKargoKalan > 0 ? <><strong>{formatPrice(ucretsizKargoKalan)}</strong> daha ekleyin, kargo ücretsiz olsun.</> : <><strong>{freeShippingLabel(shipping.freeThreshold)}</strong> alışverişinizde kargo ücretsiz.</>}</span>
+          <div className="bar" aria-hidden="true"><i style={{ width: `${Math.min(100, indirimliToplam / shipping.freeThreshold * 100)}%` }} /></div></div>}
+        {sepetItems.map(item => {
+          const minMiktar = item.min_siparis_miktari || 1
+          const stokId = item.stok_varyant_id
+          const bekliyor = bekleyenStoklar.has(stokId) || bekleyenStoklar.has('*')
+          // Pasif ürünün adı müşteriye okunamaz (RLS); adsız satır satış dışı demektir.
+          const satisDisi = !item.urun_adi
+          const ad = satisDisi ? 'Bu ürün artık satışta değil' : displayName(item.urun_adi)
+          return <article key={stokId} aria-busy={bekliyor} className="cartLine">
+            <span className="thumb"><ProductPhoto small src={item.gorsel_url} name={ad} /></span>
+            <div className="lineInfo">
+              <h2>{satisDisi ? ad : <Link to={`/urun/${item.urun_id}`}>{ad}</Link>}</h2>
+              {satisDisi && <p className="error">Siparişe devam etmek için sepetten çıkarın.</p>}
+              <small>{akilliBirimGoster(item.birim_adedi || 1, item.birim_adedi_turu || item.birim_turu)} · {formatPrice(item.birim_fiyat)}</small>
             </div>
-            <h1 className="mt-3 text-3xl font-bold sm:text-4xl">Sepetim</h1>
-            <p className="mt-2 text-sm leading-6 text-brand-muted sm:text-base">
-              Ürünlerinizi kontrol edin, kampanya kodunu uygulayın ve ödemeye geçin.
-            </p>
-          </div>
-          {sepetItems.length > 0 && (
-            <button type="button" onClick={() => { if (window.confirm('Sepetinizdeki tüm ürünler kaldırılsın mı?')) void sepetiTemizle() }} disabled={sepetMesgul} className="shop-btn-secondary disabled:cursor-not-allowed disabled:opacity-60">
-              <Trash2 className="h-4 w-4" />
-              Sepeti temizle
-            </button>
-          )}
-        </div>
+            <div className="qty" role="group" aria-label={`${ad} miktarı`}>
+              <IconButton label="Miktarı azalt" disabled={bekliyor || satisDisi || item.miktar <= minMiktar} onClick={() => { void miktarGuncelle(stokId, Math.max(minMiktar, item.miktar - 1)) }}><Minus size={16} aria-hidden="true" /></IconButton>
+              <QuantityInput value={item.miktar} min={minMiktar} disabled={bekliyor || satisDisi} onCommit={next => miktarGuncelle(stokId, next)} />
+              <IconButton label="Miktarı artır" disabled={bekliyor || satisDisi} onClick={() => { void miktarGuncelle(stokId, item.miktar + 1) }}><Plus size={16} aria-hidden="true" /></IconButton>
+            </div>
+            <strong className="lineTotal">{formatPrice(item.birim_fiyat * item.miktar)}</strong>
+            <IconButton label="Sepetten çıkar" className="lineRemove" disabled={bekliyor} onClick={() => { void sepettenCikar(stokId) }}><Trash2 size={18} aria-hidden="true" /></IconButton>
+          </article>
+        })}
+        <Link to="/urunler" className="more mt-3">Alışverişe devam et<ArrowRight size={17} aria-hidden="true" /></Link>
       </div>
 
-      {sepetHatasi && (
-        <div role="alert" className="mb-4 flex flex-col gap-3 rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-800 sm:flex-row sm:items-center sm:justify-between">
-          <div className="flex min-w-0 items-start gap-2">
-            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
-            <span className="break-words">{sepetHatasi}</span>
-          </div>
-          <button type="button" onClick={() => { void sepetiYenile() }} className="flex min-h-10 shrink-0 items-center justify-center gap-2 rounded-lg border border-red-200 bg-white px-3 font-bold text-red-700">
-            <RotateCcw className="h-4 w-4" />
-            Tekrar dene
-          </button>
-        </div>
-      )}
+      <aside className="summary sand">
+        <h2>Sipariş özeti</h2>
+        <dl>
+          <div><dt>Ürünler toplamı</dt><dd>{formatPrice(toplamTutar)}</dd></div>
+          {kampanyaIndirimi > 0 && <div className="green"><dt>Kampanya indirimi</dt><dd>−{formatPrice(kampanyaIndirimi)}</dd></div>}
+          {tahminiKargo != null && <div><dt>Kargo</dt><dd>{tahminiKargo === 0 ? 'Ücretsiz' : formatPrice(tahminiKargo)}</dd></div>}
+          <div className="total"><dt>Toplam</dt><dd>{formatPrice(indirimliToplam + (tahminiKargo || 0))}</dd></div>
+        </dl>
+        <p className="vat">KDV dahil{tahminiKargo != null ? ', kargo dahil' : ''}</p>
 
-      {sepetItems.length === 0 ? (
-        <div className="support-empty-cart flex min-h-[360px] flex-col items-center justify-center rounded-lg p-6 text-center sm:p-8">
-          <ArtDecoration kind="pouch" />
-          <h2 className="mt-4 text-2xl font-bold text-zinc-950">Sepetiniz henüz boş</h2>
-          <p className="mt-2 max-w-sm text-sm leading-6 text-zinc-500">
-            Sofranıza yakışacak lezzetleri keşfetmeye ne dersiniz?
-          </p>
-          <Link to="/urunler" className="shop-btn-primary mt-6">
-            Ürünleri keşfet
-          </Link>
-        </div>
-      ) : (
-        <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_360px]">
-          <section className="min-w-0 space-y-3">
-            {sepetItems.map((item) => {
-              const minMiktar = item.min_siparis_miktari || 1
-              const stokId = item.stok_varyant_id
-              const bekliyor = bekleyenStoklar.has(stokId) || bekleyenStoklar.has('*')
-              // Pasif ürünün adı müşteriye okunamaz (RLS); adsız satır satış dışı demektir.
-              const satisDisi = !item.urun_adi
+        {user && <KampanyaUygula sepetTutari={toplamTutar} onKampanyaUygula={(kampanya, indirim) => { setUygulananKampanya(kampanya); setKampanyaIndirimi(indirim) }} />}
 
-              return (
-                <article key={stokId} aria-busy={bekliyor} className="rounded-lg border border-zinc-200 bg-white p-3 shadow-sm sm:p-4">
-                  <div className="grid gap-3 sm:grid-cols-[96px_minmax(0,1fr)]">
-                    <div className="h-24 w-24 overflow-hidden rounded-lg bg-zinc-100">
-                      {item.gorsel_url ? (
-                        <SiteImage variant="thumb" src={item.gorsel_url} alt={item.urun_adi} className="h-full w-full object-cover" />
-                      ) : (
-                        <div className="flex h-full w-full items-center justify-center bg-orange-100 text-2xl font-bold text-orange-700">
-                          {item.urun_adi.charAt(0) || '?'}
-                        </div>
-                      )}
-                    </div>
-
-                    <div className="min-w-0">
-                      <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
-                        <div className="min-w-0">
-                          <h2 className="break-words text-base font-bold text-zinc-950 sm:text-lg">{satisDisi ? 'Bu ürün artık satışta değil' : displayName(item.urun_adi)}</h2>
-                          {satisDisi && <p className="mt-1 text-sm font-semibold text-red-600">Siparişe devam etmek için sepetten çıkarın.</p>}
-                          <p className="mt-1 text-sm font-semibold text-zinc-500">
-                            {akilliBirimGoster(item.birim_adedi || 1, item.birim_adedi_turu || item.birim_turu)}
-                          </p>
-                        </div>
-                        <div className="text-left sm:text-right">
-                          <p className="text-sm font-semibold text-zinc-500">Birim</p>
-                          <p className="font-bold text-orange-700">{formatPrice(item.birim_fiyat)}</p>
-                        </div>
-                      </div>
-
-                      <div className="mt-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                        <div className="flex items-center gap-2">
-                          <button
-                            type="button"
-                            onClick={() => { void miktarGuncelle(stokId, Math.max(minMiktar, item.miktar - 1)) }}
-                            disabled={bekliyor || satisDisi || item.miktar <= minMiktar}
-                            className="grid h-10 w-10 place-items-center rounded-lg border border-zinc-200 bg-white text-zinc-800 disabled:opacity-40"
-                            aria-label="Miktarı azalt"
-                          >
-                            <Minus className="h-4 w-4" />
-                          </button>
-                          <QuantityInput
-                            value={item.miktar}
-                            min={minMiktar}
-                            disabled={bekliyor || satisDisi}
-                            onCommit={(next) => miktarGuncelle(stokId, next)}
-                          />
-                          <button
-                            type="button"
-                            onClick={() => { void miktarGuncelle(stokId, item.miktar + 1) }}
-                            disabled={bekliyor || satisDisi}
-                            className="grid h-10 w-10 place-items-center rounded-lg border border-zinc-200 bg-white text-zinc-800 disabled:opacity-40"
-                            aria-label="Miktarı artır"
-                          >
-                            <Plus className="h-4 w-4" />
-                          </button>
-                        </div>
-
-                        <div className="flex items-center justify-between gap-4 sm:justify-end">
-                          <div>
-                            <p className="text-xs font-bold uppercase tracking-[0.12em] text-zinc-400">Toplam</p>
-                            <p className="text-lg font-bold text-zinc-950">{formatPrice(item.birim_fiyat * item.miktar)}</p>
-                          </div>
-                          <button
-                            type="button"
-                            onClick={() => { void sepettenCikar(stokId) }}
-                            disabled={bekliyor}
-                            className="grid h-10 w-10 place-items-center rounded-lg border border-red-100 bg-red-50 text-red-600 transition hover:bg-red-100 disabled:opacity-40"
-                            aria-label="Sepetten çıkar"
-                          >
-                            <Trash2 className="h-4 w-4" />
-                          </button>
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-                </article>
-              )
-            })}
-          </section>
-
-          <aside className="min-w-0">
-            <div className="rounded-lg border border-zinc-200 bg-white p-5 shadow-sm lg:sticky lg:top-24">
-              <div className="mb-5 flex items-center gap-2">
-                <LockKeyhole className="h-5 w-5 text-orange-700" />
-                <h2 className="text-xl font-bold text-zinc-950">Sipariş özeti</h2>
-              </div>
-
-              <div className="space-y-3 text-sm">
-                <div className="flex justify-between gap-3 text-zinc-600">
-                  <span>Ürünler toplamı</span>
-                  <span className="font-bold text-zinc-900">{formatPrice(toplamTutar)}</span>
-                </div>
-                {kampanyaIndirimi > 0 && (
-                  <div className="flex justify-between gap-3 font-bold text-emerald-700">
-                    <span>Kampanya indirimi</span>
-                    <span>-{formatPrice(kampanyaIndirimi)}</span>
-                  </div>
-                )}
-                {tahminiKargo != null && (
-                  <div className="flex justify-between gap-3 text-zinc-600">
-                    <span>Kargo</span>
-                    <span className={`font-bold ${tahminiKargo === 0 ? 'text-emerald-700' : 'text-zinc-900'}`}>{tahminiKargo === 0 ? 'Ücretsiz' : formatPrice(tahminiKargo)}</span>
-                  </div>
-                )}
-                {ucretsizKargoKalan > 0 && shipping?.freeThreshold && (
-                  <p className="rounded-lg bg-brand-soft/60 px-3 py-2 text-xs leading-5 text-brand-ink">
-                    {freeShippingLabel(shipping.freeThreshold)} siparişlerde kargo ücretsiz. <strong>{formatPrice(ucretsizKargoKalan)}</strong> daha ürün ekleyin.
-                  </p>
-                )}
-                <div className="border-t border-zinc-100 pt-4">
-                  <div className="flex items-end justify-between gap-3">
-                    <span className="text-base font-bold text-zinc-950">Toplam</span>
-                    <span className="text-2xl font-bold text-zinc-950">{formatPrice(indirimliToplam + (tahminiKargo || 0))}</span>
-                  </div>
-                  <p className="mt-1 text-right text-xs text-zinc-500">KDV dahil{tahminiKargo != null ? ', kargo dahil' : ''}</p>
-                </div>
-              </div>
-
-              {user && <div className="my-5">
-                <KampanyaUygula
-                  sepetTutari={toplamTutar}
-                  onKampanyaUygula={(kampanya, indirim) => {
-                    setUygulananKampanya(kampanya)
-                    setKampanyaIndirimi(indirim)
-                  }}
-                />
-              </div>}
-
-              <fieldset className="mb-4 min-w-0 space-y-3">
-                <legend className="mb-2 font-bold">Ödeme yöntemi</legend>
-                {methods.map(method => <label key={method} className="flex cursor-pointer items-center gap-3 rounded-lg border p-3 text-sm">
-                  <input type="radio" name="paymentMethod" value={method} checked={paymentMethod === method} disabled={loading} onChange={() => { setPaymentMethod(method); checkoutAttempt.current = null }} />
-                  {PAYMENT_METHOD_LABELS[method]}
-                </label>)}
-                {!methods.length && <p role="status" className="text-sm text-amber-800">{settingsError ? 'Ödeme bilgileri alınamadı. Sayfayı yenileyin.' : paymentSettings ? 'Şu anda açık bir ödeme yöntemi bulunmuyor.' : 'Ödeme bilgileri yükleniyor…'}</p>}
-                {paymentMethod === 'havale' && methods.includes('havale') && paymentSettings && <BankTransferDetails details={paymentSettings} />}
-              </fieldset>
-              {usesConsumerCheckout(musteriData?.musteri_tipi) && <section data-testid="consumer-checkout-information" className="mb-4 min-w-0 space-y-3 rounded-lg border border-zinc-200 p-3 text-sm">
-                <h3 className="font-bold">Satıcı ve tüketici bilgileri</h3>
-                <SellerInformation />
-                <div className="flex flex-col gap-1">
-                  <Link to="/on-bilgilendirme" className="inline-flex min-h-11 items-center underline">Ön Bilgilendirme Formu</Link>
-                  <Link to="/mesafeli-satis-sozlesmesi" className="inline-flex min-h-11 items-center underline">Mesafeli Satış Sözleşmesi</Link>
-                  <Link to="/iade-iptal-cayma" className="inline-flex min-h-11 items-center underline">İade / İptal / Cayma Hakkı</Link>
-                </div>
-                <p className="break-words text-sm">Siparişe özel yürürlükteki koşullar son inceleme adımında gösterilir.</p>
-              </section>}
-              {review&&<CheckoutReviewPanel review={review} accepted={reviewAccepted} onAccept={setReviewAccepted}/>}
-              {user ? (
-                <button
-                  type="button"
-                  onClick={handleOdemeYap}
-                  disabled={loading || sepetMesgul || !methods.includes(paymentMethod) || Boolean(review&&!reviewAccepted)}
-                  className="shop-btn-primary w-full disabled:cursor-not-allowed disabled:opacity-60"
-                >
-                  {loading ? (
-                    <>
-                      <span className="h-5 w-5 animate-spin rounded-full border-2 border-white border-t-transparent" />
-                      İşleniyor...
-                    </>
-                  ) : (
-                    <>
-                      <CreditCard className="h-5 w-5" />
-                      {!review?'Sipariş bilgilerini incele':paymentMethod === 'havale' ? 'Havale ile sipariş oluştur' : 'Ödemeye geç'}
-                    </>
-                  )}
-                </button>
-              ) : (
-                <div className="space-y-2">
-                  <Link to="/giris?redirect=/sepet" className="shop-btn-primary w-full">
-                    Giriş yap ve siparişi tamamla
-                  </Link>
-                  <Link to="/kayit" className="shop-btn-secondary w-full">
-                    Hesabınız yok mu? Üye olun
-                  </Link>
-                  <p className="text-center text-xs leading-5 text-zinc-500">Sepetiniz bu cihazda saklanır, giriş yapınca hesabınıza aktarılır.</p>
-                </div>
-              )}
-
-              <p className="mt-3 text-center text-xs leading-5 text-zinc-500">
-                {paymentMethod === 'havale' ? 'Sipariş oluşturunca tutar ve transfer açıklaması gösterilir. Ödemeniz onaylanana kadar sipariş havale bekler.' : 'Ödeme PayTR üzerinden güvenli sayfada tamamlanır.'}
-              </p>
-            </div>
-          </aside>
-        </div>
-      )}
+        <fieldset className="payChoice form">
+          <legend>Ödeme yöntemi</legend>
+          <div className="choices">{methods.map(method => <label key={method} className={`choice ${paymentMethod === method ? 'on' : ''}`}>
+            <input type="radio" name="paymentMethod" value={method} checked={paymentMethod === method} disabled={loading} onChange={() => { setPaymentMethod(method); checkoutAttempt.current = null }} />
+            {method === 'havale' ? <Landmark size={20} aria-hidden="true" /> : <CreditCard size={20} aria-hidden="true" />}<span><b>{PAYMENT_METHOD_LABELS[method]}</b></span>
+          </label>)}</div>
+          {!methods.length && <p role="status" className="hint">{settingsError ? 'Ödeme bilgileri alınamadı. Sayfayı yenileyin.' : paymentSettings ? 'Şu anda açık bir ödeme yöntemi bulunmuyor.' : 'Ödeme bilgileri yükleniyor…'}</p>}
+          {paymentMethod === 'havale' && methods.includes('havale') && paymentSettings && <BankTransferDetails details={paymentSettings} />}
+        </fieldset>
+        {usesConsumerCheckout(musteriData?.musteri_tipi) && <details data-testid="consumer-checkout-information" className="doc">
+          <summary>Satıcı ve tüketici bilgileri<ChevronDown size={18} aria-hidden="true" /></summary>
+          <div className="docBody"><SellerInformation />
+            <Link to="/on-bilgilendirme" className="link">Ön Bilgilendirme Formu</Link>
+            <Link to="/mesafeli-satis-sozlesmesi" className="link">Mesafeli Satış Sözleşmesi</Link>
+            <Link to="/iade-iptal-cayma" className="link">İade / İptal / Cayma Hakkı</Link>
+            <p className="hint">Siparişe özel yürürlükteki koşullar son inceleme adımında gösterilir.</p></div>
+        </details>}
+        {review && <CheckoutReviewPanel review={review} accepted={reviewAccepted} onAccept={setReviewAccepted} />}
+        {user ? <button type="button" onClick={handleOdemeYap} disabled={loading || sepetMesgul || !methods.includes(paymentMethod) || Boolean(review && !reviewAccepted)} aria-busy={loading} className="button mt-4 w-full">
+          <CreditCard size={19} aria-hidden="true" />{loading ? 'İşleniyor…' : !review ? 'Sipariş bilgilerini incele' : paymentMethod === 'havale' ? 'Havale ile sipariş oluştur' : 'Ödemeye geç'}
+        </button> : <div className="mt-4 grid gap-2">
+          <Link to="/giris?redirect=/sepet" className="button w-full"><ShoppingBag size={19} aria-hidden="true" />Giriş yap ve siparişi tamamla</Link>
+          <Link to="/kayit" className="button ghost w-full">Hesabınız yok mu? Üye olun</Link>
+          <p className="hint text-center">Sepetiniz bu cihazda saklanır, giriş yapınca hesabınıza aktarılır.</p>
+        </div>}
+        <p className="pay"><ShieldCheck size={19} aria-hidden="true" /><span>{paymentMethod === 'havale' ? 'Sipariş oluşturunca tutar ve transfer açıklaması gösterilir. Ödemeniz onaylanana kadar sipariş havale bekler.' : 'Ödeme PayTR üzerinden güvenli sayfada tamamlanır; kart bilgileriniz bu sitede saklanmaz.'}</span></p>
+      </aside>
     </div>
-  )
+  </section>
+}
+
+function CartError({ message, onRetry }: { message: string; onRetry: () => void }) {
+  return <div role="alert" className="notice bad"><AlertCircle size={18} aria-hidden="true" /><span>{message}</span><button type="button" onClick={onRetry} className="textBtn"><RotateCcw size={16} aria-hidden="true" />Tekrar dene</button></div>
 }

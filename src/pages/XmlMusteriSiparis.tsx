@@ -1,7 +1,12 @@
 import { useEffect, useMemo, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import toast from 'react-hot-toast'
-import { FileText, PackagePlus, Plus, Search, ShoppingBag, X } from 'lucide-react'
+import { ArrowRight, FileText, Plus, Search, Trash2 } from 'lucide-react'
+import AccountShell, { AccountLoading } from '../components/AccountShell'
+import IconButton from '../components/IconButton'
+import Quantity from '../components/Quantity'
+import { formatPrice } from '../lib/currency'
+import { displayName } from '../lib/seo-paths.mjs'
 import { useAuth } from '../contexts/AuthContext'
 import { supabase } from '../lib/supabase'
 import { attachViewerPrices, STOREFRONT_STOCK_COLUMNS } from '../lib/stock-prices'
@@ -82,14 +87,43 @@ export default function XmlMusteriSiparis() {
       toast.success(`${data.data.siparisNo} numaralı siparişiniz gönderildi`); navigate('/xml-siparislerim')
     } catch (error: any) { console.error(error); toast.error(error.message || 'Sipariş gönderilemedi') } finally { setSubmitting(false) }
   }
-  if (authLoading || loading) return <div className="shop-container py-16 text-center"><span className="inline-block h-8 w-8 animate-spin rounded-full border-4 border-violet-700 border-t-transparent" /></div>
+  if (authLoading || loading) return <AccountLoading />
 
-  return <main className="shop-container py-6 sm:py-8">
-    <div className="mb-6 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between"><div><p className="text-sm font-semibold text-violet-700">XML müşteri alanı</p><h1 className="mt-1 text-2xl font-bold text-zinc-950 sm:text-3xl">Sipariş oluştur</h1><p className="mt-2 max-w-2xl text-sm leading-6 text-zinc-600">Ürünleri ekleyin; platform, kargo ve barkod bilgilerini seçip siparişi gönderin.</p></div><button type="button" onClick={() => navigate('/xml-siparislerim')} className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border border-zinc-300 px-4 py-2 text-sm font-semibold text-zinc-800 hover:bg-zinc-50"><FileText className="h-4 w-4" /> Sipariş geçmişim</button></div>
-    <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_22rem] lg:items-start">
-      <section className="min-w-0 rounded-xl border border-zinc-200 bg-white p-4 shadow-sm sm:p-6"><h2 className="text-lg font-bold text-zinc-950">Ürün ekle</h2><div className="mt-4 grid gap-4 md:grid-cols-[minmax(0,1fr)_11rem_7rem_auto] md:items-end"><div className="relative min-w-0"><label className="mb-1.5 block text-sm font-medium text-zinc-700">Ürün ara</label><Search className="pointer-events-none absolute left-3 top-10 h-5 w-5 text-zinc-400" /><input value={productQuery} onChange={(event) => { setProductQuery(event.target.value); setSelectedProductId(''); setSelectedStockKey('') }} placeholder="Ürün adı veya kodu" className="shop-input pl-10" />{productQuery.trim() && !selectedProduct && <div className="absolute z-20 mt-1 max-h-64 w-full overflow-y-auto rounded-lg border border-zinc-200 bg-white p-1 shadow-lg">{matchingProducts.length ? matchingProducts.map((product) => <button key={product.id} type="button" onClick={() => selectProduct(product)} className="block w-full rounded-md px-3 py-3 text-left text-sm hover:bg-violet-50"><span className="block font-semibold text-zinc-900">{product.urun_adi}</span>{product.urun_kodu && <span className="text-xs text-zinc-500">{product.urun_kodu}</span>}</button>) : <p className="px-3 py-3 text-sm text-zinc-500">Ürün bulunamadı.</p>}</div>}</div><div><label className="mb-1.5 block text-sm font-medium text-zinc-700">Birim</label><select value={selectedStockKey} disabled={!selectedProduct} onChange={(event) => setSelectedStockKey(event.target.value)} className="shop-input disabled:cursor-not-allowed disabled:bg-zinc-100"><option value="">Birim seçin</option>{selectedProduct?.stoklar.map((stock) => <option key={stock.id} value={stockKey(stock)}>{stock.birim_adedi ? `${stock.birim_adedi} ${stock.birim_adedi_turu || stock.birim_turu}` : stock.birim_turu}</option>)}</select></div><div><label className="mb-1.5 block text-sm font-medium text-zinc-700">Miktar</label><input type="number" min="1" inputMode="numeric" value={quantity} onChange={(event) => setQuantity(Math.max(1, Number(event.target.value) || 1))} className="shop-input" /></div><button type="button" onClick={addItem} className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg bg-brand px-4 py-2 font-semibold text-white hover:bg-emerald-800"><Plus className="h-4 w-4" /> Ekle</button></div>{selectedStock && <p className="mt-3 text-sm text-zinc-600">Görünen birim fiyat: <strong className="text-zinc-900">{Number(selectedStock.fiyat).toFixed(2)} TL</strong>. Gönderimde güncel fiyat ve stok tekrar kontrol edilir.</p>}
-        <div className="mt-6 border-t border-zinc-100 pt-5"><h2 className="text-lg font-bold text-zinc-950">Sipariş listesi</h2>{items.length === 0 ? <div className="mt-3 rounded-xl border border-dashed border-zinc-300 bg-zinc-50 px-4 py-10 text-center text-sm text-zinc-500"><ShoppingBag className="mx-auto mb-3 h-8 w-8" />Henüz ürün eklenmedi.</div> : <div className="mt-3 space-y-3">{items.map((item, index) => <article key={itemKey(item)} className="flex flex-col gap-3 rounded-xl border border-zinc-200 p-3 sm:flex-row sm:items-center sm:justify-between"><div className="min-w-0"><h3 className="break-words font-semibold text-zinc-900">{item.urun_adi}</h3><p className="text-sm text-zinc-600">{item.birim_adedi ? `${item.birim_adedi} ${item.birim_adedi_turu || item.birim_turu}` : item.birim_turu} · {item.birim_fiyat.toFixed(2)} TL</p></div><div className="flex flex-wrap items-center gap-2"><button type="button" onClick={() => changeQuantity(index, item.miktar - 1)} className="flex h-10 w-10 items-center justify-center rounded-lg border border-zinc-300 text-lg" aria-label="Miktarı azalt">−</button><input type="number" min="1" value={item.miktar} onChange={(event) => changeQuantity(index, Number(event.target.value))} className="h-10 w-16 rounded-lg border border-zinc-300 text-center" /><button type="button" onClick={() => changeQuantity(index, item.miktar + 1)} className="flex h-10 w-10 items-center justify-center rounded-lg border border-zinc-300 text-lg" aria-label="Miktarı artır">+</button><strong className="ml-1 min-w-24 text-right text-zinc-900">{(item.miktar * item.birim_fiyat).toFixed(2)} TL</strong><button type="button" onClick={() => setItems((current) => current.filter((_, itemIndex) => itemIndex !== index))} className="flex h-10 w-10 items-center justify-center rounded-lg text-red-700 hover:bg-red-50 hover:text-red-700" aria-label="Ürünü kaldır"><X className="h-5 w-5" /></button></div></article>)}</div>}</div></section>
-      <aside className="min-w-0 rounded-xl border border-zinc-200 bg-white p-4 shadow-sm sm:p-6 lg:sticky lg:top-24"><h2 className="text-lg font-bold text-zinc-950">Gönderim bilgileri</h2><div className="mt-4">{options ? <XmlOrderFields options={options} value={fields} onChange={setFields} unitCount={unitCount} onError={(message) => toast.error(message)} /> : <p className="rounded-lg bg-zinc-50 p-3 text-sm text-zinc-600">{optionsError || 'Sipariş seçenekleri yükleniyor...'}</p>}</div><div className="mt-5 rounded-xl bg-zinc-50 p-4"><span className="text-sm text-zinc-600">Tahmini toplam</span><p className="mt-1 text-2xl font-bold text-zinc-950">{(total + packagingFee + dropshippingFee).toFixed(2)} TL</p>{packagingFee > 0 && <p className="mt-1 text-xs text-zinc-600">Ambalaj dahil: +{packagingFee.toFixed(2)} TL</p>}{dropshippingFee > 0 && <p className="mt-1 text-xs text-zinc-600">Dropshipping bedeli dahil: +{dropshippingFee.toFixed(2)} TL</p>}<p className="mt-1 text-xs leading-5 text-zinc-500">Kesin tutar, gönderim sırasında geçerli fiyatlar üzerinden hesaplanır.</p></div>{items.length > 0 && fieldsError && <p className="mt-3 text-sm font-medium text-amber-700">{fieldsError}</p>}<button type="button" disabled={submitting || !items.length || Boolean(fieldsError)} onClick={createOrder} className="mt-4 inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-lg bg-emerald-800 px-4 py-3 font-semibold text-white hover:bg-emerald-900 disabled:cursor-not-allowed disabled:opacity-50"><PackagePlus className="h-5 w-5" />{submitting ? 'Gönderiliyor...' : 'Siparişi gönder'}</button></aside>
+  const unit = (row: Pick<Stock, 'birim_turu' | 'birim_adedi' | 'birim_adedi_turu'>) => row.birim_adedi ? `${row.birim_adedi} ${row.birim_adedi_turu || row.birim_turu}` : row.birim_turu
+
+  return <AccountShell title="Sipariş oluştur" lead="Ürünleri ekleyin; platform, kargo ve barkod bilgilerini seçip siparişi gönderin." action={<Link to="/xml-siparislerim" className="button ghost"><FileText size={18} aria-hidden="true" />Sipariş geçmişim</Link>}>
+    <div className="xmlGrid">
+      <div className="panel">
+        <div className="order"><h2 className="sub">Ürün ekle</h2>
+          <div className="inlineSearch"><Search size={19} aria-hidden="true" /><input type="search" value={productQuery} onChange={event => { setProductQuery(event.target.value); setSelectedProductId(''); setSelectedStockKey('') }} placeholder="Ürün adı veya kodu" aria-label="Ürün ara" /></div>
+          {productQuery.trim() && !selectedProduct && (matchingProducts.length ? matchingProducts.map(product => <button key={product.id} type="button" onClick={() => selectProduct(product)} className="hit"><span>{displayName(product.urun_adi)}<small>{[product.urun_kodu, `${unit(product.stoklar[0])} · ${formatPrice(Number(product.stoklar[0].fiyat))}`].filter(Boolean).join(' · ')}</small></span><Plus size={18} aria-hidden="true" /></button>) : <p>Ürün bulunamadı.</p>)}
+          {selectedProduct && <div className="form pickRow">
+            <label>Birim<select value={selectedStockKey} onChange={event => setSelectedStockKey(event.target.value)}>{selectedProduct.stoklar.map(stock => <option key={stock.id} value={stockKey(stock)}>{unit(stock)}</option>)}</select></label>
+            <div className="field"><span>Miktar</span><Quantity value={quantity} onChange={value => setQuantity(Math.max(1, Math.floor(value)))} /></div>
+            <button type="button" onClick={addItem} className="button"><Plus size={18} aria-hidden="true" />Ekle</button>
+          </div>}
+          {selectedStock && <p>Görünen birim fiyat: <strong>{formatPrice(Number(selectedStock.fiyat))}</strong>. Gönderimde güncel fiyat ve stok tekrar kontrol edilir.</p>}
+        </div>
+        <div className="order"><h2 className="sub">Sipariş listesi</h2>
+          {items.length === 0 ? <p>Henüz ürün eklenmedi.</p> : items.map((item, index) => <div className="xmlLine noArt" key={itemKey(item)}>
+            <span className="min-w-0 break-words"><b>{displayName(item.urun_adi)}</b><small>{unit(item)} · {formatPrice(item.birim_fiyat)}</small></span>
+            <IconButton label={`${displayName(item.urun_adi)} kaldır`} onClick={() => setItems(current => current.filter((_, itemIndex) => itemIndex !== index))}><Trash2 size={18} aria-hidden="true" /></IconButton>
+            <Quantity value={item.miktar} label={`${displayName(item.urun_adi)} miktarı`} onChange={value => changeQuantity(index, value)} />
+            <strong>{formatPrice(item.miktar * item.birim_fiyat)}</strong>
+          </div>)}
+        </div>
+      </div>
+      <aside className="summary sand"><h2 className="mb-4">Gönderim bilgileri</h2>
+        {options ? <XmlOrderFields options={options} value={fields} onChange={setFields} unitCount={unitCount} onError={message => toast.error(message)} /> : <p className="hint">{optionsError || 'Sipariş seçenekleri yükleniyor…'}</p>}
+        <dl>
+          {packagingFee > 0 && <div><dt>Ambalaj</dt><dd>+{formatPrice(packagingFee)}</dd></div>}
+          {dropshippingFee > 0 && <div><dt>Dropshipping bedeli</dt><dd>+{formatPrice(dropshippingFee)}</dd></div>}
+          <div className="total"><dt>Tahmini toplam</dt><dd>{formatPrice(total + packagingFee + dropshippingFee)}</dd></div>
+        </dl>
+        <p className="hint">Kesin tutar, gönderim sırasında geçerli fiyatlar üzerinden hesaplanır.</p>
+        {items.length > 0 && fieldsError && <p className="error" role="status">{fieldsError}</p>}
+        <button type="button" disabled={submitting || !items.length || Boolean(fieldsError)} aria-busy={submitting} onClick={createOrder} className="button mt-4 w-full">{submitting ? 'Gönderiliyor…' : 'Siparişi gönder'}<ArrowRight size={19} aria-hidden="true" /></button>
+      </aside>
     </div>
-  </main>
+  </AccountShell>
 }

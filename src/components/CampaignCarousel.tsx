@@ -1,4 +1,3 @@
-import BotanicalBanner from './BotanicalBanner'
 import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { ChevronLeft, ChevronRight, Pause, Play } from 'lucide-react'
@@ -43,7 +42,7 @@ export default function CampaignCarousel({ slides }: { slides: CampaignSlide[] }
     }
   }}>
 
-    <div className="touch-pan-y overflow-hidden rounded-lg border border-brand-line bg-brand-soft" onPointerDown={event => {
+    <div className="touch-pan-y overflow-hidden rounded-[14px] border border-brand-line bg-brand-soft" onPointerDown={event => {
       if (event.pointerType === 'touch') touch.current = { x: event.clientX, y: event.clientY }
     }} onPointerCancel={() => { touch.current = null }} onPointerUp={event => {
       if (!touch.current) return
@@ -56,17 +55,17 @@ export default function CampaignCarousel({ slides }: { slides: CampaignSlide[] }
       }
     }} onClickCapture={event => { if (performance.now() < suppressClickUntil.current) { event.preventDefault(); event.stopPropagation() } }}>
       <div key={slide.id} role="group" aria-roledescription="slayt" aria-label={`${activeIndex + 1} / ${slides.length}: ${slide.title}`} aria-live={paused ? 'polite' : 'off'} className="campaign-slide">
-        {slide.id === 'botanical' ? <BotanicalBanner /> : <Link to={slide.href} aria-label={`${slide.title} kampanyasını incele`} className="block aspect-[2/1] focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-4 focus-visible:outline-brand md:aspect-[5/1]">
-          <SiteImage src={slide.image} variant="hero" sizes="(min-width: 1280px) 1216px, calc(100vw - 32px)" loading="eager" fetchPriority={activeIndex === 0 ? 'high' : 'auto'} alt={slide.title} className="h-full w-full object-contain" />
-        </Link>}
+        <Link to={slide.href} aria-label={`${slide.title} kampanyasını incele`} className="block aspect-[2/1] focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-4 focus-visible:outline-brand md:aspect-[5/1]">
+          <SiteImage src={slide.image} variant="hero" sizes="(min-width: 1280px) 1216px, calc(100vw - 32px)" loading="eager" {...{ fetchpriority: activeIndex === 0 ? 'high' : 'auto' }} alt={slide.title} className="h-full w-full object-contain" />
+        </Link>
       </div>
     </div>
     {slides.length > 1 && <div className="mt-2 flex min-w-0 flex-wrap items-center justify-between gap-2">
       <div className="flex min-w-0 flex-wrap" aria-label="Kampanya seçimi">{slides.map((item, position) => <button key={item.id} type="button" aria-label={`${position + 1}. kampanyayı göster`} aria-current={position === activeIndex ? 'true' : undefined} onClick={() => setIndex(position)} className="grid h-11 w-11 place-items-center rounded-lg focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand"><span className={`h-2 rounded-full ${position === activeIndex ? 'site-primary-bg w-6' : 'w-2 bg-zinc-300'}`} /></button>)}</div>
       <div className="flex shrink-0 gap-2">
-        <button data-carousel-rotation type="button" onClick={() => setPaused(current => !current)} className="shop-icon-button" aria-label={paused ? 'Otomatik geçişi başlat' : 'Otomatik geçişi durdur'}>{paused ? <Play className="h-5 w-5" /> : <Pause className="h-5 w-5" />}</button>
-        <button type="button" onClick={() => move(-1)} className="shop-icon-button" aria-label="Önceki banner"><ChevronLeft className="h-5 w-5" /></button>
-        <button type="button" onClick={() => move(1)} className="shop-icon-button" aria-label="Sonraki banner"><ChevronRight className="h-5 w-5" /></button>
+        <button data-carousel-rotation type="button" onClick={() => setPaused(current => !current)} className="icon bg-[#fffdf7] border border-brand-line rounded-full" aria-label={paused ? 'Otomatik geçişi başlat' : 'Otomatik geçişi durdur'}>{paused ? <Play className="h-5 w-5" /> : <Pause className="h-5 w-5" />}</button>
+        <button type="button" onClick={() => move(-1)} className="icon bg-[#fffdf7] border border-brand-line rounded-full" aria-label="Önceki banner"><ChevronLeft className="h-5 w-5" /></button>
+        <button type="button" onClick={() => move(1)} className="icon bg-[#fffdf7] border border-brand-line rounded-full" aria-label="Sonraki banner"><ChevronRight className="h-5 w-5" /></button>
       </div>
     </div>}
   </div>

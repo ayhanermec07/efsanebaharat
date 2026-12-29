@@ -40,7 +40,7 @@ async function signedInClient(account: (typeof accounts)[number]): Promise<Supab
 async function loginInBrowser(page: Page, account: (typeof accounts)[number]) {
   await page.goto('/giris', { waitUntil: 'domcontentloaded' })
   await page.getByLabel('E-posta').fill(account.email)
-  await page.getByLabel('Şifre').fill(account.password)
+  await page.getByLabel('Şifre', { exact: true }).fill(account.password)
   await page.getByRole('button', { name: 'Giriş yap', exact: true }).click()
   await expect(page).toHaveURL('http://127.0.0.1:4173/', { timeout: 20_000 })
 }
@@ -119,7 +119,7 @@ test('perakende müşteri ürün detayından sepete ekler, rezervasyon oluşturu
   await page.goto('/sepet', { waitUntil: 'domcontentloaded' })
   await expect(page.getByText('TEST Karabiber Tane 100 GR').first()).toBeVisible()
   await page.getByRole('button', { name: 'Sepetten çıkar' }).click()
-  await expect(page.getByRole('heading', { name: 'Sepetiniz boş' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Sepetiniz henüz boş' })).toBeVisible()
   const { data: remainingCart } = await service.from('sepet_items').select('id').eq('musteri_id', account.customerId)
   const { data: remainingHold } = await service.from('stok_rezervasyonlari').select('id').eq('musteri_id', account.customerId)
   const { data: finalStock } = await service.from('urun_stoklari').select('stok_miktari').eq('id', publicStockId).single()

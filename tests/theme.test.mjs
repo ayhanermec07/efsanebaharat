@@ -16,9 +16,9 @@ function loadTheme() {
   return module.exports
 }
 
-const expected = { primaryColor: '#34513c', secondaryColor: '#a84b2b', backgroundColor: '#f7f2e8' }
+const expected = { primaryColor: '#183f32', secondaryColor: '#993b24', backgroundColor: '#fffbf2' }
 
-test('Anadolu Aktarı bütün ziyaretçilere onaylı varsayılan paleti verir', () => {
+test('Yeni tasarım bütün ziyaretçilere onaylı varsayılan paleti verir', () => {
   assert.deepEqual(loadTheme().defaultTheme, expected)
 })
 
@@ -30,7 +30,7 @@ test('önceki tasarımın kaydı yeni görünümü yükleme sonrası geri çevir
 
 test('yeni tasarımda kaydedilen renkler okunur, geçersiz CSS renkleri reddedilir', () => {
   const { normalizeTheme } = loadTheme()
-  assert.deepEqual(normalizeTheme({ design: 'anadolu-aktari', primaryColor: '#456789', secondaryColor: 'url(example)', backgroundColor: 'red' }), {
+  assert.deepEqual(normalizeTheme({ design: 'efsane-v4', primaryColor: '#456789', secondaryColor: 'url(example)', backgroundColor: 'red' }), {
     ...expected, primaryColor: '#456789',
   })
 })

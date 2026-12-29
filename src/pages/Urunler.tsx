@@ -1,14 +1,15 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { useNavigate, useSearchParams } from 'react-router-dom'
-import { AlertCircle, ArrowUpDown, Loader2, PackageSearch, RotateCcw, Tag, X } from 'lucide-react'
-import UrunKart from '../components/UrunKart'
-import { ArtDecoration } from '../components/ArtDecoration'
-import './urunler-filters.css'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
+import { ChevronDown, ChevronRight, Loader2, RotateCcw, Search, Tag, X } from 'lucide-react'
 import CategoryBanner from '../components/CategoryBanner'
+import { Banner, Empty } from '../components/Motif'
+import Shelf, { ShelfSkeleton } from '../components/Shelf'
 import { useAuth } from '../contexts/AuthContext'
-import { buildCategoryTree, getCategoryBranchIds, getCategoryPath, loadCategories } from '../lib/category-hierarchy'
-import { publicSupabase } from '../lib/supabase'
-import { categoryPathMap } from '../lib/seo-paths.mjs'
+import { buildCategoryTree, flattenCategoryTree, getCategoryPath } from '../lib/category-hierarchy'
+import { categoryAbout } from '../lib/seo'
+import { categoryPathMap, displayName } from '../lib/seo-paths.mjs'
+import { stockStatus } from '../lib/stock-status'
+import { sharedCategories } from '../lib/use-categories'
 import {
   CATALOG_SORTS,
   isCatalogSort,
@@ -21,7 +22,9 @@ import {
 
 const PAGE_SIZE = 24
 
-type FilterKey = 'q' | 'kategori' | 'marka' | 'kampanya' | 'sirala'
+type FilterKey = 'q' | 'kategori' | 'marka' | 'kampanya' | 'sirala' | 'stok'
+
+const SORT_LABELS: Record<string, string> = { onerilen: 'Önerilen sıralama', fiyat_artan: 'Önce en düşük fiyat', fiyat_azalan: 'Önce en yüksek fiyat', yeni: 'Önce en yeniler' }
 
 function isAbortError(error: unknown) {
   return error instanceof DOMException && error.name === 'AbortError'
@@ -40,6 +43,7 @@ export default function Urunler({ routeCategory }: { routeCategory?: CatalogCate
   const kampanya = searchParams.get('kampanya') || ''
   const siralaParam = searchParams.get('sirala')
   const sirala = isCatalogSort(siralaParam) ? siralaParam : 'onerilen'
+  const onlyStock = searchParams.get('stok') === '1'
 
   const [urunler, setUrunler] = useState<CatalogProduct[]>([])
   const [toplam, setToplam] = useState(0)
@@ -52,23 +56,18 @@ export default function Urunler({ routeCategory }: { routeCategory?: CatalogCate
   const [loadingMore, setLoadingMore] = useState(false)
   const [loadError, setLoadError] = useState<string | null>(null)
   const [loadMoreError, setLoadMoreError] = useState<string | null>(null)
-  const [filtersOpen, setFiltersOpen] = useState(false)
-  const [leafSwing, setLeafSwing] = useState(0)
-  const filterRegionRef = useRef<HTMLElement>(null)
-  const filterButtonRef = useRef<HTMLButtonElement>(null)
-  const filterDrawerRef = useRef<HTMLDivElement>(null)
+  const [soldOut, setSoldOut] = useState<ReadonlyMap<string, boolean>>(() => new Map())
+  const [stockTarget, setStockTarget] = useState(PAGE_SIZE)
   const [reloadKey, setReloadKey] = useState(0)
   const pageControllerRef = useRef<AbortController | null>(null)
   const metaLoadedRef = useRef(false)
   const categoryTree = useMemo(() => buildCategoryTree(kategoriler), [kategoriler])
   const categoryPath = useMemo(() => getCategoryPath(kategoriler, kategori), [kategoriler, kategori])
-  const mainCategoryId = categoryPath[0]?.id || kategori
-  const subCategories = useMemo(() => {
-    const branch = getCategoryBranchIds(kategoriler, mainCategoryId)
-    return kategoriler.filter(category => category.id !== mainCategoryId && branch.has(category.id))
-      .map(category => ({ ...category, label: getCategoryPath(kategoriler, category.id).slice(1).map(parent => parent.kategori_adi).join(' → ') }))
-      .sort((a, b) => a.label.localeCompare(b.label, 'tr'))
-  }, [kategoriler, mainCategoryId])
+  const paths = useMemo(() => categoryPathMap(kategoriler), [kategoriler])
+  const chips = useMemo(() => {
+    const root = categoryTree.find(node => node.category.id === categoryPath[0]?.id)
+    return root ? [root.category, ...root.children.map(node => node.category)] : categoryTree.slice(0, 4).map(node => node.category)
+  }, [categoryTree, categoryPath])
 
   const updateParams = useCallback((values: Partial<Record<FilterKey, string>>, replace = false) => {
     if ('kategori' in values) {
@@ -103,16 +102,6 @@ export default function Urunler({ routeCategory }: { routeCategory?: CatalogCate
     }, { replace })
   }, [setSearchParams, searchParams, kategoriler, navigate, routeCategoryId])
 
-  useEffect(() => {
-    if (!filtersOpen) return
-    filterDrawerRef.current?.querySelector<HTMLSelectElement>('select')?.focus({ preventScroll: true })
-    const outside = (event: PointerEvent) => {
-      if (!filterRegionRef.current?.contains(event.target as Node)) setFiltersOpen(false)
-    }
-    document.addEventListener('pointerdown', outside)
-    return () => document.removeEventListener('pointerdown', outside)
-  }, [filtersOpen])
-
   const viewerKey = `${user?.id || 'anon'}:${musteriData?.musteri_tipi || ''}`
 
   useEffect(() => {
@@ -124,13 +113,14 @@ export default function Urunler({ routeCategory }: { routeCategory?: CatalogCate
     setLoadError(null)
     setLoadMoreError(null)
     setCampaignInvalid(false)
+    setStockTarget(PAGE_SIZE)
 
     const includeMeta = !metaLoadedRef.current
     Promise.all([loadPublicCatalog({
       q, kategori, marka, kampanya, sirala,
       limit: PAGE_SIZE,
       meta: includeMeta,
-    }, controller.signal), includeMeta ? loadCategories(publicSupabase, true) : Promise.resolve(null)])
+    }, controller.signal), includeMeta ? sharedCategories() : Promise.resolve(null)])
       .then(([page, categories]) => {
         if (controller.signal.aborted) return
         if (categories) setKategoriler(categories)
@@ -182,188 +172,99 @@ export default function Urunler({ routeCategory }: { routeCategory?: CatalogCate
     }
   }
 
+  // "Stoktakiler": yüklenen ürünlerin stok durumu toplu sorulur, tükenenler elenir; liste dolana kadar sonraki sayfa alınır.
+  useEffect(() => {
+    if (!onlyStock) return
+    let active = true
+    const missing = urunler.filter(urun => !soldOut.has(urun.id))
+    if (!missing.length) return
+    void Promise.all(missing.map(async urun => {
+      const states = await Promise.all(urun.urun_stoklari.map(stock => stockStatus(stock)))
+      return [urun.id, states.length === 0 || states.every(state => state.inStock === false)] as const
+    })).then(entries => { if (active) setSoldOut(current => new Map([...current, ...entries])) })
+    return () => { active = false }
+  }, [onlyStock, urunler, soldOut])
+  const visible = onlyStock ? urunler.filter(urun => soldOut.get(urun.id) === false) : urunler
+  const checkingStock = onlyStock && urunler.some(urun => !soldOut.has(urun.id))
+  const needsMoreStock = onlyStock && !loading && !loadingMore && !checkingStock && !loadMoreError && Boolean(sonrakiImlec) && visible.length < stockTarget
+  const loadMoreRef = useRef(loadMore)
+  loadMoreRef.current = loadMore
+  useEffect(() => { if (needsMoreStock) void loadMoreRef.current() }, [needsMoreStock])
+
   const clearFilters = () => {
-    updateParams({ q: '', kategori: '', marka: '', kampanya: '', sirala: '' })
+    updateParams({ q: '', kategori: '', marka: '', kampanya: '', sirala: '', stok: '' })
+  }
+  const showMore = () => {
+    setStockTarget(value => value + PAGE_SIZE)
+    if (!onlyStock || visible.length >= stockTarget) void loadMore()
   }
 
-  const hasFilters = Boolean(q || kategori || marka || kampanya)
+  const hasFilters = Boolean(q || kategori || marka || kampanya || onlyStock)
   const bannerCategory = categoryPath[0] || routeCategory
+  const current = categoryPath[categoryPath.length - 1] || routeCategory
+  const about = current && !q ? categoryAbout(current.kategori_adi, current.aciklama) : null
   const campaignForCards = activeCampaign
     ? { indirim_tipi: activeCampaign.indirim_tipi, indirim_degeri: Number(activeCampaign.indirim_degeri) }
     : null
+  const href = (id: string) => paths.get(id) ?? `/urunler?kategori=${id}`
 
-  return (
-    <div className="min-w-0">
-      <section ref={filterRegionRef} aria-label="Ürün filtreleri" className="leaf-catalog-filters"
-        onKeyDown={event => {
-          if (event.key === 'Escape' && filtersOpen) {
-            event.preventDefault()
-            setFiltersOpen(false)
-            filterButtonRef.current?.focus()
-          }
-        }}>
-        <button ref={filterButtonRef} type="button" aria-label="Filtreler" aria-expanded={filtersOpen}
-          aria-controls={filtersOpen ? 'catalog-filters' : undefined} className="leaf-catalog-trigger"
-          onClick={() => { setLeafSwing(value => value + 1); setFiltersOpen(value => !value) }}>
-          <span key={leafSwing} className={`leaf-catalog-art ${leafSwing ? 'leaf-catalog-art-swing' : ''}`}>
-            <ArtDecoration kind="leaf" />
-          </span>
-          {hasFilters && <span className="leaf-catalog-active" aria-label="Filtre etkin" />}
-        </button>
-        {filtersOpen && <div ref={filterDrawerRef} id="catalog-filters" className="leaf-catalog-drawer">
-          <div className="leaf-catalog-drawer-heading">
-            <span>Filtreler</span>
-            <button type="button" aria-label="Filtreleri kapat" onClick={() => { setFiltersOpen(false); filterButtonRef.current?.focus() }}>
-              <X size={17} aria-hidden="true" />
-            </button>
-          </div>
-          <div className="leaf-catalog-fields">
-            <div className="min-w-0">
-              <label htmlFor="catalog-main-category" className="mb-1 block text-xs font-semibold text-brand-muted">Ana kategori</label>
-              <select id="catalog-main-category" value={mainCategoryId} onChange={event => updateParams({ kategori: event.target.value })} className="shop-input py-2 text-sm">
-                <option value="">Tüm kategoriler</option>
-                {kategori && !categoryPath.length && <option value={kategori}>Seçili kategori</option>}
-                {categoryTree.map(({ category }) => <option key={category.id} value={category.id}>{category.kategori_adi}</option>)}
-              </select>
-            </div>
-            {subCategories.length > 0 && <div className="min-w-0">
-              <label htmlFor="catalog-sub-category" className="mb-1 block text-xs font-semibold text-brand-muted">Alt kategori</label>
-              <select id="catalog-sub-category" value={kategori === mainCategoryId ? '' : kategori} onChange={event => updateParams({ kategori: event.target.value || mainCategoryId })} className="shop-input py-2 text-sm">
-                <option value="">Tüm alt kategoriler</option>
-                {subCategories.map(category => <option key={category.id} value={category.id}>{category.label}</option>)}
-              </select>
-            </div>}
-            <label className="min-w-0">
-              <span className="mb-1 block text-xs font-semibold text-brand-muted">Marka</span>
-              <select value={marka} onChange={event => updateParams({ marka: event.target.value })} className="shop-input py-2 text-sm">
-                <option value="">Tüm markalar</option>
-                {markalar.map(item => <option key={item.id} value={item.id}>{item.marka_adi}</option>)}
-              </select>
-            </label>
-            <label className="min-w-0">
-              <span className="mb-1 flex items-center gap-1 text-xs font-semibold text-brand-muted"><ArrowUpDown className="h-3 w-3" /> Sıralama</span>
-              <select value={sirala} onChange={event => updateParams({ sirala: event.target.value })} className="shop-input py-2 text-sm">
-                {CATALOG_SORTS.map(sort => <option key={sort.value} value={sort.value}>{sort.label}</option>)}
-              </select>
-            </label>
-            <button type="button" onClick={clearFilters} className="flex min-h-11 items-center justify-center gap-1 rounded-lg px-2 text-xs font-semibold text-brand-muted hover:bg-brand-soft"><RotateCcw className="h-4 w-4" /> Temizle</button>
-          </div>
-          {activeCampaign && <div className="mt-1 flex min-w-0 items-center gap-2 text-xs text-brand-muted">
-            <Tag className="h-3.5 w-3.5 shrink-0" /><span className="truncate">{activeCampaign.ad || activeCampaign.baslik}</span>
-            <button type="button" onClick={() => updateParams({ kampanya: '' })} aria-label="Kampanya filtresini kaldır" className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg hover:bg-brand-soft"><X className="h-4 w-4" /></button>
-          </div>}
-        </div>}
-      </section>
-      <div className="leaf-catalog-content w-full px-4 py-6 sm:px-6 sm:py-8 lg:px-8">
-      {bannerCategory ? <CategoryBanner key={bannerCategory.id} category={bannerCategory}
-          categories={kategoriler} themeCategoryId={kategori} contentCategory={routeCategory} /> : <div className="shop-page-heading mb-6">
-        <div className="flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
-          <div className="min-w-0">
-            <div className="shop-eyebrow">
-              <PackageSearch className="h-4 w-4" />
-              Ürün kataloğu
-            </div>
-            <h1 className="mt-3 text-3xl font-bold sm:text-4xl">Ürünler</h1>
-            <p className="mt-2 max-w-2xl text-sm leading-6 text-brand-muted sm:text-base">
-              Baharat, kahve ve gurme ürünleri kategori, marka ve kampanya filtresiyle hızlı bulun.
-            </p>
-          </div>
+  return <section className="wrap catalog blockSpace">
+    {current && categoryPath.length > 1 && <nav className="crumbs !mt-0" aria-label="Kategori yolu">
+      <Link to="/">Ana sayfa</Link>
+      {categoryPath.map((category, index) => <span key={category.id} className="crumb"><ChevronRight size={14} aria-hidden="true" />{index < categoryPath.length - 1 ? <Link to={href(category.id)}>{category.kategori_adi}</Link> : <b aria-current="page">{category.kategori_adi}</b>}</span>)}
+    </nav>}
+    {q ? <Banner title={`“${q}” için sonuçlar`} />
+      : bannerCategory ? <CategoryBanner key={bannerCategory.id} category={bannerCategory} categories={kategoriler.length ? kategoriler : [bannerCategory]} themeCategoryId={kategori} contentCategory={current} />
+      : <Banner title={activeCampaign ? activeCampaign.ad || activeCampaign.baslik || 'Kampanyalı ürünler' : 'Tüm ürünler'} />}
 
-        </div>
-      </div>}
+    <form className="inlineSearch" role="search" onSubmit={event => { event.preventDefault(); updateParams({ q: String(new FormData(event.currentTarget).get('q') || '') }) }}>
+      <Search size={19} aria-hidden="true" />
+      <input name="q" type="search" defaultValue={q} key={q} placeholder={loading ? 'Bu listede ara' : `Bu listede ara (${toplam} ürün)`} aria-label="Katalogda ara" />
+      {q && <button type="button" className="clear" onClick={() => updateParams({ q: '' })}>Temizle</button>}
+      <button className="icon" aria-label="Listede ara"><ChevronRight size={20} aria-hidden="true" /></button>
+    </form>
 
-        <section className="min-w-0">
-          <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-            <div className="min-w-0">
-              {categoryPath.length > 0 && <p className="mb-1 break-words text-sm text-brand-muted" aria-label="Kategori yolu">{categoryPath.map(category => category.kategori_adi).join(' → ')}</p>}
-              <p className="text-sm font-bold text-zinc-600" aria-live="polite">
-                {loading
-                  ? 'Ürünler yükleniyor'
-                  : loadError
-                    ? 'Ürünler yüklenemedi'
-                    : `${toplam} ürün bulundu`}
-              </p>
-              {!loading && !loadError && toplam > 0 && (
-                <p className="text-xs text-zinc-500">{urunler.length} / {toplam} gösteriliyor</p>
-              )}
-              {activeCampaign && (
-                <p className="mt-1 flex min-w-0 items-center gap-1 text-xs font-bold text-orange-700 lg:hidden">
-                  <Tag className="h-3.5 w-3.5 shrink-0" />
-                  <span className="truncate">{activeCampaign.ad || activeCampaign.baslik}</span>
-                </p>
-              )}
-            </div>
-
-          </div>
-
-          {loading ? (
-            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6">
-              {Array.from({ length: PAGE_SIZE }, (_, item) => (
-                <div key={item} className="animate-pulse overflow-hidden rounded-lg bg-white shadow-sm" aria-hidden="true">
-                  <div className="aspect-square bg-zinc-100" />
-                  <div className="h-44" />
-                </div>
-              ))}
-            </div>
-          ) : loadError ? (
-            <div className="flex min-h-[320px] flex-col items-center justify-center rounded-lg border border-dashed border-red-200 bg-red-50 p-6 text-center">
-              <AlertCircle className="h-12 w-12 text-red-300" />
-              <h2 className="mt-3 text-xl font-bold text-zinc-950">Ürünler yüklenemedi</h2>
-              <p className="mt-2 max-w-sm text-sm leading-6 text-zinc-600">{loadError}</p>
-              <button type="button" onClick={() => setReloadKey((value) => value + 1)} className="shop-btn-primary mt-5">
-                <RotateCcw className="h-4 w-4" />
-                Tekrar dene
-              </button>
-            </div>
-          ) : campaignInvalid ? (
-            <div className="flex min-h-[320px] flex-col items-center justify-center rounded-lg border border-dashed border-orange-200 bg-white p-6 text-center">
-              <Tag className="h-12 w-12 text-orange-300" />
-              <h2 className="mt-3 text-xl font-bold text-zinc-950">Kampanya bulunamadı</h2>
-              <p className="mt-2 max-w-sm text-sm leading-6 text-zinc-500">
-                Bu kampanyanın süresi dolmuş veya hesabınız için geçerli olmayabilir.
-              </p>
-              <button type="button" onClick={() => updateParams({ kampanya: '' })} className="shop-btn-primary mt-5">
-                Tüm ürünleri göster
-              </button>
-            </div>
-          ) : urunler.length === 0 ? (
-            <div className="flex min-h-[320px] flex-col items-center justify-center rounded-lg border border-dashed border-zinc-300 bg-white p-6 text-center">
-              <PackageSearch className="h-12 w-12 text-brand-muted" />
-              <h2 className="mt-3 text-xl font-bold text-zinc-950">Ürün bulunamadı</h2>
-              <p className="mt-2 max-w-sm text-sm leading-6 text-zinc-500">
-                Arama veya filtreleri değiştirerek tekrar deneyebilirsiniz.
-              </p>
-              {hasFilters && (
-                <button type="button" onClick={clearFilters} className="shop-btn-primary mt-5">
-                  Filtreleri temizle
-                </button>
-              )}
-            </div>
-          ) : (
-            <div>
-              <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6">
-                {urunler.map((urun) => (
-                  <UrunKart key={urun.id} urun={urun} kampanya={campaignForCards} />
-                ))}
-              </div>
-              {(sonrakiImlec || loadMoreError) && (
-                <div className="mt-6 flex flex-col items-center gap-2">
-                  {loadMoreError && <p className="text-sm font-semibold text-red-600">{loadMoreError}</p>}
-                  <button
-                    type="button"
-                    onClick={loadMore}
-                    disabled={loadingMore || !sonrakiImlec}
-                    className="shop-btn-secondary"
-                  >
-                    {loadingMore && <Loader2 className="h-4 w-4 animate-spin" />}
-                    {loadMoreError ? 'Tekrar dene' : 'Daha fazla ürün göster'}
-                  </button>
-                </div>
-              )}
-            </div>
-          )}
-        </section>
+    <div className="filters" role="group" aria-label="Ürün filtreleri">
+      <div className="chips">
+        <Link className={!kategori ? 'on' : ''} aria-current={!kategori ? 'page' : undefined} to="/urunler">Tüm ürünler</Link>
+        {chips.map(category => <Link key={category.id} className={category.id === kategori ? 'on' : ''} aria-current={category.id === kategori ? 'page' : undefined} to={href(category.id)}>{category.kategori_adi}</Link>)}
+      </div>
+      <div className="filterTools">
+        <label className="pickBox"><select aria-label="Kategori seç" value={kategori} onChange={event => updateParams({ kategori: event.target.value })}>
+          <option value="">Tüm kategoriler</option>
+          {kategori && !categoryPath.length && <option value={kategori}>Seçili kategori</option>}
+          {flattenCategoryTree(categoryTree).map(category => <option key={category.id} value={category.id}>{'\u00a0\u00a0\u00a0'.repeat(getCategoryPath(kategoriler, category.id).length - 1)}{category.kategori_adi}</option>)}
+        </select><ChevronDown size={15} aria-hidden="true" /></label>
+        <label className="pickBox"><select aria-label="Marka" value={marka} onChange={event => updateParams({ marka: event.target.value })}>
+          <option value="">Tüm markalar</option>
+          {markalar.map(item => <option key={item.id} value={item.id}>{displayName(item.marka_adi)}</option>)}
+        </select><ChevronDown size={15} aria-hidden="true" /></label>
+        <label className="check"><input type="checkbox" checked={onlyStock} onChange={event => updateParams({ stok: event.target.checked ? '1' : '' })} />Stoktakiler</label>
+        <label className="pickBox"><select aria-label="Sıralama" value={sirala} onChange={event => updateParams({ sirala: event.target.value })}>
+          {CATALOG_SORTS.map(sort => <option key={sort.value} value={sort.value}>{SORT_LABELS[sort.value] || sort.label}</option>)}
+        </select><ChevronDown size={15} aria-hidden="true" /></label>
+        {hasFilters && <button type="button" className="textBtn" onClick={clearFilters}><RotateCcw size={16} aria-hidden="true" />Temizle</button>}
       </div>
     </div>
-  )
+    {activeCampaign && <p className="notice mb-6"><Tag size={17} aria-hidden="true" /><span>{activeCampaign.ad || activeCampaign.baslik}</span>
+      <button type="button" className="icon" aria-label="Kampanya filtresini kaldır" onClick={() => updateParams({ kampanya: '' })}><X size={18} aria-hidden="true" /></button></p>}
+    <p className="sr-only" role="status">{loading ? 'Ürünler yükleniyor' : loadError ? 'Ürünler yüklenemedi' : `${toplam} ürün bulundu`}</p>
+
+    {loading || (checkingStock && !visible.length) || (needsMoreStock && !visible.length) ? <ShelfSkeleton />
+      : loadError ? <Empty title="Ürünler yüklenemedi"><p>{loadError}</p><button type="button" className="button" onClick={() => setReloadKey(value => value + 1)}><RotateCcw size={18} aria-hidden="true" />Tekrar dene</button></Empty>
+      : campaignInvalid ? <Empty title="Kampanya bulunamadı"><p>Bu kampanyanın süresi dolmuş veya hesabınız için geçerli olmayabilir.</p><button type="button" className="button" onClick={() => updateParams({ kampanya: '' })}>Tüm ürünleri göster</button></Empty>
+      : visible.length === 0 ? <Empty title="Ürün bulunamadı"><p>Arama veya filtreleri değiştirerek tekrar deneyebilirsiniz.</p>{hasFilters && <button type="button" className="button" onClick={clearFilters}>Filtreleri temizle</button>}</Empty>
+      : <>
+        <Shelf products={visible} kampanya={campaignForCards} />
+        {(toplam > PAGE_SIZE || loadMoreError) && <div className="pager text-center">
+          <p>{onlyStock ? `Stokta ${visible.length} ürün gösteriliyor` : `${urunler.length} / ${toplam} ürün gösteriliyor`}</p>
+          <div className="bar" aria-hidden="true"><i style={{ width: `${Math.min(100, urunler.length / Math.max(toplam, 1) * 100)}%` }} /></div>
+          {loadMoreError && <p className="error" role="alert">{loadMoreError}</p>}
+          {(sonrakiImlec || loadMoreError) && <button type="button" className="button ghost" onClick={showMore} disabled={loadingMore || !sonrakiImlec} aria-busy={loadingMore}>
+            {loadMoreError ? 'Tekrar dene' : 'Daha fazla ürün göster'}{loadingMore ? <Loader2 size={19} className="animate-spin" aria-hidden="true" /> : <ChevronDown size={19} aria-hidden="true" />}
+          </button>}
+        </div>}
+      </>}
+    {about && <div className="catText"><h2>{current!.kategori_adi} hakkında</h2><p className="whitespace-pre-line">{about}</p></div>}
+  </section>
 }

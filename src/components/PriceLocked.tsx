@@ -14,12 +14,12 @@ export default function PriceLocked({ compact = false }: { compact?: boolean }) 
     )
   }
   return (
-    <div className="rounded-lg border border-zinc-200 bg-brand-soft p-4 text-sm">
-      <div className="flex items-center gap-2 font-bold text-zinc-950">
+    <div className="sandBox text-sm">
+      <div className="flex items-center gap-2 font-bold text-brand-ink">
         <LockKeyhole className="h-4 w-4" aria-hidden="true" />
         Fiyatlar yalnızca bayilerimize gösterilir
       </div>
-      <p className="mt-2 leading-6 text-zinc-600">
+      <p className="mt-2 leading-6 text-brand-muted">
         {user
           ? 'Hesabınız bayi olarak onaylandığında fiyatları görüp sipariş verebilirsiniz. Bilgi için bizimle iletişime geçin.'
           : 'Bayi hesabınızla giriş yaparak fiyatları görebilir ve sipariş verebilirsiniz.'}

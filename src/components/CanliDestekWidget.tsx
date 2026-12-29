@@ -11,19 +11,19 @@ export default function CanliDestekWidget() {
   return (
     <div className="fixed bottom-4 right-4 z-50 max-w-[calc(100vw-2rem)] sm:bottom-6 sm:right-6">
       {isOpen && (
-        <div id="iletisim-secenekleri" className="mb-3 w-72 max-w-full rounded-xl border border-gray-200 bg-white p-4 shadow-xl">
+        <div id="iletisim-secenekleri" className="mb-3 w-72 max-w-full rounded-xl border border-brand-line bg-brand-paper p-5 shadow-xl">
           <div className="mb-3 flex items-center justify-between gap-3">
-            <h2 className="font-semibold text-gray-900">Bize ulaşın</h2>
+            <h2 className="serif text-2xl text-brand-ink">Bize ulaşın</h2>
             <button type="button" onClick={() => setIsOpen(false)} aria-label="İletişim seçeneklerini kapat" className="flex min-h-11 min-w-11 items-center justify-center rounded-lg text-gray-700 hover:bg-gray-100">
               <X className="h-5 w-5" aria-hidden="true" />
             </button>
           </div>
           <p className="mb-3 text-sm text-gray-600">{whatsapp ? "Bize WhatsApp'tan yazabilir veya iletişim formunu doldurabilirsiniz; üye olmanız gerekmez." : 'İletişim formunu doldurabilirsiniz; üye olmanız gerekmez.'}</p>
-          <Link to="/bize-ulasin" onClick={() => setIsOpen(false)} className="shop-btn-primary w-full">
+          <Link to="/bize-ulasin" onClick={() => setIsOpen(false)} className="button w-full">
             İletişim formu
           </Link>
           {whatsapp && (
-            <a href={whatsappHref(whatsapp)} target="_blank" rel="noopener noreferrer" className="mt-2 flex min-h-11 items-center justify-center rounded-lg border border-green-700 px-4 text-sm font-semibold text-green-800">
+            <a href={whatsappHref(whatsapp)} target="_blank" rel="noopener noreferrer" className="button ghost mt-2 w-full">
               WhatsApp ile yazın
             </a>
           )}

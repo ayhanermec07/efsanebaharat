@@ -46,10 +46,10 @@ async function login(page: Page, role: Role) {
   await page.goto('/giris', { waitUntil: 'domcontentloaded' })
   if (role === 'dealer') {
     await page.getByRole('button', { name: 'Bayi', exact: true }).click()
-    await page.getByLabel('Bayii kodu *').fill(dealerCode)
+    await page.getByLabel('Bayi kodu').fill(dealerCode)
   }
   await page.getByLabel('E-posta').fill(account.email)
-  await page.getByLabel('Şifre').fill(account.password)
+  await page.getByLabel('Şifre', { exact: true }).fill(account.password)
   await page.getByRole('button', { name: role === 'dealer' ? 'Bayi olarak giriş yap' : 'Giriş yap', exact: true }).click()
   await expect(page).toHaveURL(role === 'dealer' ? /\/bayi-dashboard$/ : /^http:\/\/127\.0\.0\.1:4173\/$/, { timeout: 20_000 })
 }
@@ -120,7 +120,8 @@ test('müşteri hesabını açar ve yönetim ekranına erişemez', async ({ page
 
 test('bağlı bayi panelini açar ve yönetime erişemez', async ({ page }) => {
   await login(page, 'dealer')
-  await expect(page.getByRole('heading', { name: 'E2E Bayi' })).toBeVisible({ timeout: 20_000 })
+  await expect(page.getByRole('heading', { name: 'Bayi satışlarım' })).toBeVisible({ timeout: 20_000 })
+  await expect(page.locator('main').getByText('E2E Bayi', { exact: true })).toBeVisible()
   await assertNoBodyOverflow(page)
   await page.goto('/bayi-panel', { waitUntil: 'domcontentloaded' })
   await expect(page.getByRole('heading', { name: 'E2E Bayi' })).toBeVisible({ timeout: 20_000 })
@@ -144,7 +145,9 @@ test('yönetici panelini ve mobil menü klavyesini açar', async ({ page }) => {
     await expect(opener).toHaveAttribute('aria-expanded', 'true')
     await expect(page.getByRole('button', { name: 'Yönetim menüsünü kapat' })).toBeFocused()
     await page.keyboard.press('Shift+Tab')
-    await expect(page.getByRole('button', { name: 'Çıkış Yap' })).toBeFocused()
+    await expect(page.getByRole('link', { name: 'Yönetim paneli ana sayfası' })).toBeFocused()
+    await page.keyboard.press('Shift+Tab')
+    await expect(page.getByRole('button', { name: 'Çıkış yap' })).toBeFocused()
     await page.keyboard.press('Escape')
     await expect(opener).toBeFocused()
     await expect(productLink).not.toBeVisible()

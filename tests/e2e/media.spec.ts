@@ -81,14 +81,14 @@ test('kampanya bannerları döner, durdurulur ve ürün sıralarıyla hizalanır
  await page.mouse.move(0, 0)
  await page.clock.fastForward(6100)
  await expect(carousel.getByRole('link')).toHaveAttribute('href', '/urunler?kampanya=campaign-2')
- const rail = page.locator('section').filter({ has: page.getByRole('heading', { name: 'Öne çıkan ürünler', exact: true }) })
- await expect(rail.locator('article')).toHaveCount(5)
+ const rail = page.locator('section').filter({ has: page.getByRole('heading', { name: 'Öne çıkanlar', exact: true }) })
+ await expect(rail.locator('article')).toHaveCount(4)
  if (info.project.name === '1440px') {
   const boxes = await rail.locator('article').evaluateAll(items => items.map(item => { const b = item.getBoundingClientRect(); return { x: b.x, y: b.y, right: b.right } }))
   expect(new Set(boxes.map(box => box.y)).size).toBe(1)
   const frame = await carousel.locator('.touch-pan-y').boundingBox()
   expect(Math.abs(frame!.x - boxes[0].x)).toBeLessThan(1)
-  expect(Math.abs(frame!.x + frame!.width - boxes[4].right)).toBeLessThan(1)
+  expect(Math.abs(frame!.x + frame!.width - boxes[boxes.length - 1].right)).toBeLessThan(1)
  }
  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0)
  await page.screenshot({ path: info.outputPath('home-campaigns.png'), fullPage: true })

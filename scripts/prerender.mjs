@@ -239,6 +239,24 @@ export function buildSite({ template, products, categories, brands, availability
   }))
   sitemap.push({ loc: `${SITE}/urunler`, priority: '0.9' })
 
+  // Tarif defteri: metin uygulamadaki tariflerle aynı kaynaktan gelir.
+  const { recipes } = loadTs('src/lib/recipes.ts')
+  const recipePage = seo.publicPages['/tarifler']
+  files.set('tarifler/index.html', renderPage(template, {
+    title: recipePage.title, description: recipePage.description, canonical: `${SITE}/tarifler`, ld: storefrontLd('/tarifler'),
+    body: `<h1>Tarif defteri</h1><p>${esc(recipePage.description)}</p><ul>${recipes.map(recipe => `<li><a href="/tarif/${recipe.slug}">${esc(recipe.name)}</a></li>`).join('')}</ul>`,
+  }))
+  sitemap.push({ loc: `${SITE}/tarifler`, priority: '0.6' })
+  for (const recipe of recipes) {
+    const route = `/tarif/${recipe.slug}`
+    const page = seo.publicPages[route]
+    files.set(`${route.slice(1)}/index.html`, renderPage(template, {
+      title: page.title, description: page.description, canonical: `${SITE}${route}`, ld: storefrontLd(route),
+      body: `${nav([{ name: 'Ana sayfa', path: '/' }, { name: 'Tarif defteri', path: '/tarifler' }])}<h1>${esc(recipe.name)}</h1><p>${recipe.minutes} dakika · ${recipe.portions} kişilik</p><h2>Malzemeler</h2><ul>${recipe.items.map(item => `<li>${esc(item.text)}</li>`).join('')}</ul><h2>Hazırlanışı</h2><ol>${recipe.steps.map(step => `<li>${esc(step)}</li>`).join('')}</ol>`,
+    }))
+    sitemap.push({ loc: `${SITE}${route}`, priority: '0.5' })
+  }
+
   // Diğer sabit sayfalar (içerik uygulamada yüklenir)
   for (const p of ['/en-cok-satan', '/kampanyalar', '/bize-ulasin']) {
     const page = seo.publicPages[p]

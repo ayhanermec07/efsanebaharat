@@ -44,3 +44,26 @@ export function hasCategoryTheme(categories: CatalogCategory[], id: string, fiel
   }
   return false
 }
+
+const EXTRA_BANNER_THEMES: Record<string, ThemeKey> = {
+  'gıda takviyeleri': 'paste', 'gıda ve mutfak': 'color', 'kahve ve toz içecekler': 'paste',
+  'kişisel bakım ve kozmetik': 'cream', 'kurutulmuş meyveler': 'molasses', 'tütsü ve aromaterapi': 'essence',
+  'arı ürünleri': 'molasses', 'demet bitkiler': 'spice',
+}
+
+// Sayfa başlığındaki motif: yönetimden seçilen banner teması, yoksa kategori adına göre varsayılan.
+export function bannerTheme(categories: CatalogCategory[], id: string | null | undefined): ThemeKey {
+  if (!id) return 'plain'
+  if (hasCategoryTheme(categories, id, 'banner_temasi')) return resolveCategoryTheme(categories, id, 'banner_temasi')
+  const byId = new Map(categories.map(category => [category.id, category]))
+  const visited = new Set<string>()
+  let category = byId.get(id)
+  while (category && !visited.has(category.id)) {
+    visited.add(category.id)
+    const name = (category.kategori_adi || '').trim().toLocaleLowerCase('tr')
+    const theme = DEFAULT_DETAIL_THEMES[name] || EXTRA_BANNER_THEMES[name]
+    if (theme) return theme
+    category = byId.get(category.ust_kategori_id || '')
+  }
+  return 'plain'
+}

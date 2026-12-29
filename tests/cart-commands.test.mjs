@@ -84,9 +84,12 @@ test('SepetContext stok kimliğiyle kilitli, sonuç döndüren ve sunucudan yeni
   assert.match(code, /Promise<CartCommandResult>/)
   assert.match(code, /locks\.current\.has\(lockKey\)/)
   assert.match(code, /await loadCart\(\)\s*\n\s*if \(error\) return cartFailure/)
-  for (const caller of ['src/components/UrunKart.tsx', 'src/pages/UrunDetay.tsx']) {
-    const source = fs.readFileSync(path.join(appRoot, caller), 'utf8')
-    assert.match(source, /const result = await sepeteEkle\(/, caller)
-    assert.match(source, /if \(!result\.ok\) return\s*\n\s*setEklendi\(true\)/, caller)
-  }
+  const detail = fs.readFileSync(path.join(appRoot, 'src/pages/UrunDetay.tsx'), 'utf8')
+  assert.match(detail, /const result = await sepeteEkle\(/)
+  assert.match(detail, /if \(!result\.ok\) return\s*\n\s*setEklendi\(true\)/)
+  // Ürün kartı kendi "eklendi" durumunu tutmaz; adet sayacı yalnız sunucudan gelen sepet satırından çizilir.
+  const card = fs.readFileSync(path.join(appRoot, 'src/components/UrunKart.tsx'), 'utf8')
+  assert.match(card, /await sepeteEkle\(/)
+  assert.match(card, /sepetItems\.find\(/)
+  assert.doesNotMatch(card, /setEklendi/)
 })
