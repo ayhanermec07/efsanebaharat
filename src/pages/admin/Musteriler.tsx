@@ -21,6 +21,10 @@ export default function Musteriler() {
     ozel_iskonto_orani: 0,
     aktif_durum: false
   })
+  // XML müşterisi bu kümede değilse 2. listededir (toptan + %).
+  const [birinciListe, setBirinciListe] = useState<Set<string>>(new Set())
+  const [ikinciYuzde, setIkinciYuzde] = useState<number | null>(null)
+  const [xmlListesi, setXmlListesi] = useState<'1' | '2'>('2')
   const [formErrors, setFormErrors] = useState<Record<string, string>>({})
   const [saving, setSaving] = useState(false)
 
@@ -32,10 +36,15 @@ export default function Musteriler() {
     setLoading(true)
 
     // Müşterileri ve fiyat gruplarını çek
-    const [{ data: musteriData }, { data: fiyatData }] = await Promise.all([
+    const [{ data: musteriData }, { data: fiyatData }, { data: listeData }, { data: xmlAyar }] = await Promise.all([
       supabase.from('musteriler').select('*').order('created_at', { ascending: false }),
-      supabase.from('fiyat_gruplari').select('*')
+      supabase.from('fiyat_gruplari').select('*'),
+      supabase.from('xml_birinci_liste_musterileri').select('musteri_id'),
+      supabase.from('bayi_xml_settings').select('ikinci_xml_yuzde').limit(1).maybeSingle()
     ])
+
+    setBirinciListe(new Set((listeData || []).map(row => row.musteri_id)))
+    setIkinciYuzde(xmlAyar?.ikinci_xml_yuzde == null ? null : Number(xmlAyar.ikinci_xml_yuzde))
 
     if (musteriData && fiyatData) {
       // Müşterilere fiyat grubu bilgilerini ekle
@@ -99,6 +108,7 @@ export default function Musteriler() {
       ozel_iskonto_orani: musteri.ozel_iskonto_orani || 0,
       aktif_durum: musteri.aktif_durum !== false
     })
+    setXmlListesi(birinciListe.has(musteri.id) ? '1' : '2')
     setDuzenlemeModalOpen(true)
   }
 
@@ -112,6 +122,16 @@ export default function Musteriler() {
 
     setSaving(true)
     try {
+      // Fiyat listesi onaydan önce yazılır; müşteri yanlış listeyle açılmaz.
+      const birinci = xmlListesi === '1'
+      if (result.data.musteri_tipi === 'xml_musteri' && birinci !== birinciListe.has(secilenMusteri.id)) {
+        const liste = supabase.from('xml_birinci_liste_musterileri')
+        const { error: listeError } = birinci
+          ? await liste.insert({ musteri_id: secilenMusteri.id })
+          : await liste.delete().eq('musteri_id', secilenMusteri.id)
+        if (listeError) throw listeError
+      }
+
       const { error } = await supabase
         .from('musteriler')
         .update(result.data)
@@ -215,7 +235,7 @@ export default function Musteriler() {
                         : musteri.musteri_tipi === 'bayi'
                         ? 'Bayi'
                         : musteri.musteri_tipi === 'xml_musteri'
-                          ? 'XML Müşteri'
+                          ? `XML Müşteri · ${birinciListe.has(musteri.id) ? '1' : '2'}. liste`
                           : 'Müşteri'}
                     </span>
                   </td>
@@ -356,6 +376,25 @@ export default function Musteriler() {
                     <option value="xml_musteri">XML Müşteri</option>
                   </select>
                 </div>
+
+                {formData.musteri_tipi === 'xml_musteri' && (
+                  <div>
+                    <label htmlFor="xml-fiyat-listesi" className="block text-sm font-medium text-gray-700 mb-2">XML Fiyat Listesi</label>
+                    <select
+                      id="xml-fiyat-listesi"
+                      value={xmlListesi}
+                      onChange={(e) => setXmlListesi(e.target.value === '1' ? '1' : '2')}
+                      disabled={saving}
+                      className="w-full px-4 py-2 border rounded-lg focus:ring-2 focus:ring-emerald-700"
+                    >
+                      <option value="1">1. liste: toptan fiyat</option>
+                      <option value="2">2. liste: toptan + %{ikinciYuzde ?? '…'}</option>
+                    </select>
+                    {xmlListesi === '2' && ikinciYuzde === null
+                      ? <p role="alert" className="mt-1 text-xs text-amber-700">2. listenin yüzdesi girilmemiş. XML Yönetim sayfasında yüzde kaydedilene kadar bu müşteri fiyat göremez.</p>
+                      : <p className="mt-1 text-xs text-gray-500">Müşterinin sitede gördüğü ve sipariş verdiği fiyat</p>}
+                  </div>
+                )}
 
                 <div>
                   <label className="block text-sm font-medium text-gray-700 mb-2">İskonto Grubu</label>

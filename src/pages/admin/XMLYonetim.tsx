@@ -1,6 +1,7 @@
 import { SiteImage } from '../../components/SiteImage'
 import MediaTransferStatus from '../../components/admin/MediaTransferStatus'
 import XmlOrderOptionsPanel from '../../components/admin/XmlOrderOptionsPanel'
+import SecondXmlFeedPanel from '../../components/admin/SecondXmlFeedPanel'
 import { useEffect, useState, useCallback } from 'react'
 import { supabase } from '../../lib/supabase'
 import { formatPrice } from '../../lib/currency'
@@ -671,7 +672,7 @@ export default function XMLYonetim() {
     }
 
     async function handleGenerateNewToken() {
-        if (!confirm('Yeni token oluşturulacak. Mevcut erişimler geçersiz olacak. Devam edilsin mi?')) {
+        if (!confirm('1. XML linkinin adresi değişecek; eski adresi kullananlar XML alamayacak. 2. link değişmez. Devam edilsin mi?')) {
             return
         }
 
@@ -1262,7 +1263,7 @@ export default function XMLYonetim() {
             <div className="bg-white rounded-lg shadow-sm p-6 mb-6 border border-gray-200">
                 <h2 className="text-lg font-semibold text-gray-900 mb-4 flex items-center gap-2">
                     <Download className="w-5 h-5 text-orange-600" />
-                    XML Dışa Aktarma Linki
+                    1. XML Linki (toptan fiyat)
                 </h2>
                 
                 <p className="text-sm text-gray-600 mb-4">
@@ -1313,6 +1314,8 @@ export default function XMLYonetim() {
                     <p role="alert" className="mt-3 text-sm text-red-700">XML alınamadı: {feedCheck.message}</p>
                 )}
             </div>
+
+            {xmlSettings?.id && <SecondXmlFeedPanel settings={xmlSettings} selectedCount={selectedProducts.length} onSaved={setXmlSettings} />}
 
             {/* Seçili Ürünler Listesi */}
             <div className="bg-white rounded-lg shadow-sm overflow-hidden">

@@ -466,3 +466,77 @@ test('XML listesinden kaldırılan ürün satışta kalır', async ({ page }, te
   ok(saved, 'Kalıcı XML işareti')
   expect(saved.data).toEqual({ xml_export: false, aktif_durum: true })
 })
+
+test('2. XML linki yalnız fiyatı değiştirir; müşteri listesi sitedeki fiyatı belirler', async ({ page }, testInfo) => {
+  const settings = await service.from('bayi_xml_settings').select('id, xml_token, ikinci_xml_token, ikinci_xml_yuzde').single()
+  ok(settings, 'XML ayarı'); const original = settings.data!
+  const feed = async (token: string) => {
+    const response = await fetch(`${url}/functions/v1/bayi-xml-feed?token=${token}`)
+    return { status: response.status, body: (await response.text()).replace(/ generated_at="[^"]*"/, '') }
+  }
+  const xmlEmail = `xml-${email}`
+  let xmlUserId = ''
+  try {
+    ok(await service.from('bayi_xml_settings').update({ ikinci_xml_token: null, ikinci_xml_yuzde: null }).eq('id', original.id), 'Başlangıç')
+    ok(await service.from('urun_stoklari').update({ xml_export: true, fiyat: 170 }).eq('id', stockId), 'XML işareti')
+    const before = await feed(original.xml_token)
+    expect(before.status).toBe(200)
+
+    await page.goto('/admin/xml-yonetim')
+    const panel = page.getByRole('region', { name: /2\. XML Linki/ })
+    await panel.getByLabel('Toptan fiyata eklenecek yüzde').fill('0')
+    await panel.getByRole('button', { name: 'Kaydet', exact: true }).click()
+    await expect(panel.getByRole('alert')).toBeVisible()
+    await panel.getByLabel('Toptan fiyata eklenecek yüzde').fill('10')
+    await panel.getByRole('button', { name: 'Kaydet', exact: true }).click()
+    await expect(panel.getByText(/110,00 TL/)).toBeVisible()
+    await panel.getByRole('button', { name: 'Kontrol et' }).click()
+    await expect(panel.getByRole('status')).toContainText('2. linkte şu an')
+    await overflow(page)
+    await panel.screenshot({ path: testInfo.outputPath('ikinci-link.png') })
+
+    const saved = await service.from('bayi_xml_settings').select('xml_token, ikinci_xml_token').single()
+    ok(saved, 'Kayıt'); expect(saved.data!.xml_token).toBe(original.xml_token)
+    const first = await feed(original.xml_token), second = await feed(saved.data!.ikinci_xml_token!)
+    expect(first.body).toBe(before.body)
+    expect(second.status).toBe(200)
+    const block = (body: string) => body.split('<Product>').find(part => part.includes(stockId))!
+    expect(block(first.body)).toContain('<Price>170.00</Price>')
+    expect(block(second.body)).toContain('<Price>187.00</Price>')
+    const noPrice = (body: string) => body.replace(/<Price>[^<]*<\/Price>/g, '')
+    expect(noPrice(second.body)).toBe(noPrice(first.body))
+
+    const created = await service.auth.admin.createUser({ email: xmlEmail, password, email_confirm: true,
+      user_metadata: { ad: 'Xml', soyad: prefix, basvuru_tipi: 'xml_musteri' } })
+    ok(created, 'XML müşterisi'); xmlUserId = created.data.user!.id
+    ok(await service.from('musteriler').update({ musteri_tipi: 'xml_musteri', aktif_durum: true }).eq('user_id', xmlUserId), 'Onay')
+    const customer = createClient(url, getLocalSupabaseCredentials().anonKey, { auth: { persistSession: false } })
+    ok(await customer.auth.signInWithPassword({ email: xmlEmail, password }), 'XML girişi')
+    const seen = async () => {
+      const prices = await customer.rpc('viewer_stock_prices', { p_urun_ids: [fixtureProductId] })
+      ok(prices, 'Fiyat'); return prices.data!.map((row: { fiyat: number }) => Number(row.fiyat))
+    }
+    expect(await seen()).toEqual([187])
+
+    await page.goto('/admin/musteriler')
+    const row = page.getByRole('row').filter({ hasText: `Xml ${prefix}` })
+    await expect(row).toContainText('2. liste')
+    await row.getByRole('button').last().click()
+    const list = page.getByLabel('XML Fiyat Listesi')
+    await expect(list).toHaveValue('2')
+    await list.scrollIntoViewIfNeeded()
+    await overflow(page)
+    await page.screenshot({ path: testInfo.outputPath('musteri-liste.png') })
+    await list.selectOption('1')
+    await page.getByRole('button', { name: 'Kaydet ve Onayla' }).click()
+    await expect(row).toContainText('1. liste')
+    expect(await seen()).toEqual([170])
+  } finally {
+    if (xmlUserId) {
+      ok(await service.from('musteriler').delete().eq('user_id', xmlUserId), 'XML profil temizliği')
+      ok(await service.auth.admin.deleteUser(xmlUserId), 'XML Auth temizliği')
+    }
+    ok(await service.from('urun_stoklari').update({ xml_export: false, fiyat: 10 }).eq('id', stockId), 'Stok geri alma')
+    ok(await service.from('bayi_xml_settings').update({ ikinci_xml_token: original.ikinci_xml_token, ikinci_xml_yuzde: original.ikinci_xml_yuzde }).eq('id', original.id), 'Ayar geri alma')
+  }
+})
