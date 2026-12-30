@@ -28,7 +28,7 @@ interface ThemeContextType {
 }
 
 const defaultLogo: LogoSettings = {
-    url: '/logos/efsane-baharat.svg',
+    url: '/logos/efsane-baharat.svg?v=2',
     width: 240,
 }
 
