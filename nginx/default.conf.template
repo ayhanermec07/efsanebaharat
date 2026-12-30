@@ -83,7 +83,7 @@ server {
     }
 
     # Hesap, ödeme ve yönetim sayfaları: uygulama kabuğu (Google'a kapalı).
-    location ~ ^/(admin|giris|kayit|sepet|favoriler|hesabim|sorularim|bayi-panel|bayi-dashboard|xml-siparis|xml-siparislerim|odeme-basarili|odeme-basarisiz|sifre-sifirla|sifre-yenile)(/.*)?$ {
+    location ~ ^/(admin|giris|kayit|sepet|favoriler|hesabim|sorularim|bayi-panel|bayi-dashboard|xml-siparis|xml-siparislerim|bakiyem|odeme-basarili|odeme-basarisiz|sifre-sifirla|sifre-yenile)(/.*)?$ {
         expires -1;
         try_files /spa.html =404;
     }

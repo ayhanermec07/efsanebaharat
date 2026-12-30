@@ -17,3 +17,12 @@ test('bulunamayan dosyanın 404 yanıtı önbelleğe alınmaz', () => {
   // Kendi add_header'ı olursa sunucu düzeyindeki başlıkları (no-store dahil) devralmaz.
   assert.doesNotMatch(conf.match(/location = \/404\.html \{([^}]*)\}/)[1], /add_header/)
 })
+
+test('hesap sayfaları doğrudan açılınca 404 dönmez: uygulamadaki rota nginx listesinde de vardır', () => {
+  const app = readFileSync(new URL('../src/App.tsx', import.meta.url), 'utf8')
+  const seo = readFileSync(new URL('../src/lib/seo.ts', import.meta.url), 'utf8')
+  const shell = new RegExp(conf.match(/location ~ (\^\/\(admin\|\S+) \{/)[1])
+  const routes = [...app.matchAll(/path="(\/[^":*]*)"/g)].map((m) => m[1])
+  assert.ok(routes.includes('/bakiyem'))
+  for (const route of routes) if (seo.includes(`'${route}': '`) && /^\/(xml-|bakiye|hesab|sepet|favori|sorular|bayi-|odeme-|sifre-|giris|kayit)/.test(route)) assert.match(route, shell, route)
+})

@@ -11,7 +11,7 @@ const exists = (relativePath) => fs.existsSync(path.join(workspaceRoot, relative
 
 test('mağaza ve yönetim rotaları tanımlı', () => {
   const app = read('efsanebaharat/src/App.tsx')
-  for (const route of ['/', '/urunler', '/urun/:id', '/sepet', '/giris', '/kayit', '/hesabim', '/xml-siparis', '/xml-siparislerim', '/admin']) {
+  for (const route of ['/', '/urunler', '/urun/:id', '/sepet', '/giris', '/kayit', '/hesabim', '/xml-siparis', '/xml-siparislerim', '/bakiyem', '/admin']) {
     assert.match(app, new RegExp(`path="${route.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}"`))
   }
 })

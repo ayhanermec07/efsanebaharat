@@ -106,6 +106,7 @@ const privatePageTitles: Record<string, string> = {
   '/bayi-dashboard': 'Bayi Paneli',
   '/xml-siparis': 'XML Sipariş',
   '/xml-siparislerim': 'XML Siparişlerim',
+  '/bakiyem': 'Bakiyem',
   '/odeme-basarili': 'Ödeme Başarılı',
   '/odeme-basarisiz': 'Ödeme Başarısız',
   '/sifre-sifirla': 'Şifre Sıfırlama',
