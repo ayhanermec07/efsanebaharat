@@ -97,7 +97,7 @@ export default function Siparisler() {
     if (updatingOrderId) return
     const siparis = siparisler.find(item => item.id === siparisId)
     if (!siparis) return
-    if (yeniDurum === 'iptal_edildi' && !window.confirm(`Sipariş ${siparis.siparis_no} için iptal/ret işlemini onaylıyor musunuz?`)) return
+    if (yeniDurum === 'iptal_edildi' && !window.confirm(`Sipariş ${siparis.siparis_no} için iptal/ret işlemini onaylıyor musunuz?${siparis.payment_method === 'bakiye' ? ` ${formatPrice(siparis.toplam_tutar)} müşterinin bakiyesine geri döner.` : ''}`)) return
     if (yeniDurum === 'odendi' && !window.confirm(`Sipariş ${siparis.siparis_no} için ${formatPrice(siparis.toplam_tutar)} tutarındaki havalenin banka hesabınıza ulaştığını onaylıyor musunuz?`)) return
     setUpdatingOrderId(siparisId)
     try {
@@ -202,6 +202,8 @@ export default function Siparisler() {
   const izinliDurumlar = (siparis: any) => {
     const durumlar = [siparis.siparis_durumu]
     if (siparis.payment_method === 'havale' && siparis.odeme_durumu === 'bekliyor' && siparis.siparis_durumu === 'odeme_bekleniyor') durumlar.push('iptal_edildi')
+    // Bakiyeyle ödenen sepet siparişi hazırlık aşamasında iptal edilebilir; tutar bakiyeye döner.
+    if (siparis.payment_method === 'bakiye' && siparis.odeme_durumu === 'odendi' && ['beklemede', 'hazirlaniyor'].includes(siparis.siparis_durumu)) durumlar.push('iptal_edildi')
     if (siparis.odeme_durumu === 'fis_kontrol_bekliyor') durumlar.push('hazirlaniyor', 'iptal_edildi')
     else {
       if (siparis.odeme_durumu === 'onaylandi' && siparis.siparis_durumu !== 'iptal_edildi') durumlar.push('iptal_edildi')
@@ -354,7 +356,7 @@ export default function Siparisler() {
                   {secilenSiparis.adres && <p className="whitespace-pre-wrap break-words text-sm text-gray-600">Teslimat adresi: {secilenSiparis.adres}</p>}
                 </div>
 
-                <OrderReturn orderId={secilenSiparis.id} admin/>
+                <OrderReturn orderId={secilenSiparis.id} paymentMethod={secilenSiparis.payment_method} admin/>
                 <OrderDocumentDelivery orderId={secilenSiparis.id}/>
                 {secilenSiparis.muhasebe_aktarim_tarihi && (
                   <div className="border-b pb-4">
@@ -377,7 +379,7 @@ export default function Siparisler() {
                       {secilenSiparis.siparis_notu && <div className="min-w-0 sm:col-span-2"><dt className="inline text-gray-500">Not: </dt><dd className="inline whitespace-pre-wrap break-words text-gray-900">{secilenSiparis.siparis_notu}</dd></div>}
                     </dl>
                     {secilenSiparis.xml_etiket_url && <button type="button" onClick={() => void handleFisAc(secilenSiparis.id, undefined, 'label')} className="mt-2 inline-flex min-h-10 items-center text-sm font-semibold text-blue-600 hover:text-blue-700">Kargo etiketini aç ({secilenSiparis.xml_etiket_adi || 'PDF'})</button>}
-                    {!secilenSiparis.siparis_fis_url && <p className="mt-2 text-xs text-gray-500">Bu siparişte dekont yüklenmedi.</p>}
+                    {secilenSiparis.payment_method === 'bakiye' ? <p className="mt-2 text-xs text-gray-600">Bu sipariş müşterinin bakiyesinden ödendi.</p> : !secilenSiparis.siparis_fis_url && <p className="mt-2 text-xs text-gray-500">Bu siparişte dekont yüklenmedi.</p>}
                   </div>
                 )}
                 {secilenSiparis.siparis_fis_url && (

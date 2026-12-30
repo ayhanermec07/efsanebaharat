@@ -151,7 +151,7 @@ function Order({ siparis, firma }: { siparis: any; firma?: { label: string; url:
   const havaleBekliyor = siparis.payment_method === 'havale' && siparis.odeme_durumu === 'bekliyor'
   const [durum, ton]: [string, StatusTone] = iptal ? ['İptal edildi', 'stop'] : havaleBekliyor ? ['Havale bekleniyor', 'wait'] : KARGO[siparis.kargo_durumu] || KARGO.hazirlaniyor
   return <article className="order">
-    <div className="orderHead"><div><b className="break-all">{siparis.siparis_no}</b><small>{new Date(siparis.olusturma_tarihi).toLocaleDateString('tr-TR', { day: 'numeric', month: 'long', year: 'numeric' })}{siparis.payment_method === 'havale' && !iptal && ` · ${paymentStatusLabel(siparis.payment_method, siparis.odeme_durumu)}`}</small></div><Status tone={ton}>{durum}</Status></div>
+    <div className="orderHead"><div><b className="break-all">{siparis.siparis_no}</b><small>{new Date(siparis.olusturma_tarihi).toLocaleDateString('tr-TR', { day: 'numeric', month: 'long', year: 'numeric' })}{siparis.payment_method === 'bakiye' && iptal && ' · Bakiyenize iade edildi'}{['havale', 'bakiye'].includes(siparis.payment_method) && !iptal && ` · ${paymentStatusLabel(siparis.payment_method, siparis.odeme_durumu)}`}</small></div><Status tone={ton}>{durum}</Status></div>
     <div className="orderLines">{siparis.siparis_urunleri?.map((item: any) => <div key={item.id}>
       <span className="mini"><ProductPhoto small src={item.gorsel_url} name={item.urun_adi || 'Ürün'} /></span>
       <span className="min-w-0 break-words">{displayName(item.urun_adi || '')} <small>{item.birim_turu} × {item.miktar}</small></span>
@@ -164,6 +164,6 @@ function Order({ siparis, firma }: { siparis: any; firma?: { label: string; url:
     </div>}
     {havaleBekliyor && !iptal && <Link className="link inline-flex min-h-11 items-center" to={`/odeme-basarili?order_id=${encodeURIComponent(siparis.id)}`}>Havale bilgilerini görüntüle</Link>}
     <div className="orderFoot"><OrderDocument orderId={siparis.id} orderNumber={siparis.siparis_no} /><strong>{formatPrice(siparis.toplam_tutar == null ? null : Number(siparis.toplam_tutar))}</strong></div>
-    <OrderReturn orderId={siparis.id} />
+    <OrderReturn orderId={siparis.id} paymentMethod={siparis.payment_method} />
   </article>
 }

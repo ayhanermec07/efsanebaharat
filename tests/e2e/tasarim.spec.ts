@@ -16,10 +16,17 @@ const campaign = { id: id(5), kod: 'DENEME10', ad: 'Örnek kampanya', aktif: tru
   baslangic_tarihi: '2026-01-01T00:00:00Z', bitis_tarihi: '2099-01-01T00:00:00Z', aciklama: 'Baharatlarda geçerlidir.', anasayfada_goster: true }
 const order = { id: id(555), siparis_no: 'EB-ORNEK-000123', olusturma_tarihi: now, siparis_durumu: 'hazirlaniyor', payment_method: 'paytr', odeme_durumu: 'odendi', toplam_tutar: 425, kargo_durumu: 'kargoda',
   kargo_firmasi: 'aras', kargo_takip_no: '0000000001', adres: 'Örnek adres', telefon: '0500' }
+const bakiyeKampanya = { id: id(800), ad: 'Yılbaşı yüklemesi', alt_tutar: 1000, hediye_turu: 'tutar', hediye_degeri: 100, hedef: 'hepsi', baslangic: '2026-01-01T00:00:00Z', bitis: null, aktif: true }
+const bakiyeTalebi = { id: id(801), talep_no: 'BK1001', musteri_id: id(98), tutar: 1000, durum: 'bekliyor', dekont_adi: 'cok-uzun-adli-banka-dekontu-aralik-2026-ornek-musteri.pdf', musteri_notu: 'Havaleyi ortağım yaptı.', kampanya_anlik: [bakiyeKampanya],
+  onaylanan_tutar: null, hediye_tutar: null, karar_notu: null, karar_tarihi: null, olusturma_tarihi: now }
+const bakiyeHareketi = { id: id(810), sira: 1, musteri_id: id(98), tur: 'elle_yukleme', ana_tutar: 1000, hediye_tutar: 100, ana_sonra: 1000, hediye_sonra: 100, aciklama: 'Elden alındı', geri_alinan_id: null, olusturma_tarihi: now }
+const bakiyeMusterisi = { id: id(98), user_id: id(99), ad: 'Örnek', soyad: 'Müşteri', email: 'ornek@example.test', bayi_unvani: null, musteri_tipi: 'bayi', aktif_durum: true }
 const user = { id: id(99), aud: 'authenticated', role: 'authenticated', email: 'ornek@example.test', user_metadata: {}, app_metadata: {}, created_at: now }
 
 const errors = new WeakMap<Page, string[]>()
 const roles = new WeakMap<Page, string>()
+/** Bakiye yetkisi verilen sayfalarda müşterinin yatırdığı tutar. */
+const balances = new WeakMap<Page, number>()
 const sent = new WeakMap<Page, Array<{ name: string; body: Record<string, unknown> }>>()
 type Cart = Array<{ id: string; stok_varyant_id: string; miktar: number }>
 
@@ -72,6 +79,22 @@ test.beforeEach(async ({ page }) => {
       cart.length = 0
       return json({ action: 'order_created', siparis_id: order.id })
     }
+    if (path.endsWith('/rpc/bakiye_hedefim')) return json(balances.has(page) ? roles.get(page) : null)
+    if (path.endsWith('/functions/v1/bakiye') || path.includes('/rpc/bakiye_')) {
+      const name = path.split('/').pop()!
+      sent.get(page)!.push({ name, body: request.postDataJSON() })
+      return json(name === 'bakiye' ? { data: { id: id(802), talepNo: 'BK1002', tutar: 1500, durum: 'bekliyor' } } : name === 'bakiye_talep_karar' ? { durum: 'onaylandi', tutar: 1200, hediye: 100 } : {})
+    }
+    if (path.includes('/rest/v1/bakiye_') && (balances.has(page) || roles.get(page) === 'admin')) {
+      const table = path.split('/').pop()
+      if (request.method() === 'HEAD') return route.fulfill({ status: 200, headers: { 'content-range': '0-0/1', 'access-control-expose-headers': 'content-range' } })
+      if (request.method() !== 'GET') { sent.get(page)!.push({ name: `${request.method()} ${table}`, body: request.postDataJSON() }); return json({ id: id(803) }) }
+      if (table === 'bakiye_talepleri') return json(url.searchParams.get('durum') === 'neq.bekliyor' ? [{ ...bakiyeTalebi, id: id(804), talep_no: 'BK1000', durum: 'reddedildi', karar_notu: 'Havale ulaşmadı.', karar_tarihi: now }] : [bakiyeTalebi])
+      if (table === 'bakiye_hareketleri') return json([{ ...bakiyeHareketi, id: id(811), sira: 2, tur: 'siparis', ana_tutar: -255, hediye_tutar: 0, ana_sonra: 745, aciklama: 'EB-ORNEK-000123' }, bakiyeHareketi])
+      if (table === 'bakiye_kampanyalari') return json([bakiyeKampanya])
+      return filter([{ musteri_id: id(98), ana_bakiye: balances.get(page) ?? 1000, hediye_bakiye: 100, musteriler: bakiyeMusterisi }])
+    }
+    if (path.endsWith('/musteriler') && roles.get(page) === 'admin' && url.searchParams.has('musteri_tipi')) return json([bakiyeMusterisi, { ...bakiyeMusterisi, id: id(97), user_id: id(96), ad: 'Çok Uzun Adlı Baharat Kuruyemiş', soyad: 'Gıda Sanayi ve Dış Ticaret Limited Şirketi', musteri_tipi: 'xml_musteri' }])
     if (path.endsWith('/checkout_payment_settings')) return json({ havale_enabled: true, paytr_enabled: true, bank_name: 'Örnek Banka', account_name: 'Örnek Hesap', iban: 'TR330006100519786457841326', account_no: '' })
     if (path.endsWith('/bayiler')) return filter([{ id: id(300), kullanici_id: user.id, bayii_kodu: 'BAY000001', bayi_adi: 'Örnek Bayi', yetkili_kisi: 'Örnek Yetkili', email: 'bayi@example.test', aktif: true }])
     if (path.endsWith('/bayi_satislari')) return filter([{ id: id(301), bayi_id: id(300), satis_tarihi: '2026-12-01', toplam_tutar: 1200, urun_adedi: 6 }])
@@ -307,5 +330,134 @@ test('yönetim menüsü ve ekranları her genişlikte kullanılır', async ({ pa
     if (narrow) await expect(menu).not.toBeVisible()
     expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), link).toBeLessThanOrEqual(0)
   }
+  expect(errors.get(page)).toEqual([])
+})
+
+test('müşteri bakiyesini görür ve havale talebi gönderir', async ({ page }, testInfo) => {
+  balances.set(page, 1000)
+  await signIn(page, 'xml_musteri')
+  await page.goto('/bakiyem')
+  await expect(page.getByRole('heading', { level: 1, name: 'Bakiyem' })).toBeVisible()
+  await expect(page.locator('.balance')).toContainText('₺1.100,00')
+  await expect(page.locator('.bank')).toContainText('BK1001')
+  await expect(page.getByText('Sipariş ödemesi')).toBeVisible()
+  await page.getByLabel('Yüklemek istediğiniz tutar (TL)').fill('1.500')
+  await expect(page.getByText(/bakiyenize geçecek/)).toContainText('₺1.600,00')
+  await audit(page)
+  await page.screenshot({ path: testInfo.outputPath('bakiyem.png'), fullPage: true })
+  await page.getByRole('button', { name: 'Yükleme talebi gönder' }).click()
+  await expect(page.getByText('BK1002 numaralı talebiniz alındı')).toBeVisible()
+  const { body } = sent.get(page)!.find(call => call.name === 'bakiye')!
+  expect(Object.keys(body).sort()).toEqual(['action', 'anahtar', 'tutar'])
+  expect(body.tutar).toBe(1500)
+  expect(errors.get(page)).toEqual([])
+})
+
+test('bayi sepette bakiyesiyle öder; yetmezse yüklemeye yönlenir', async ({ page }) => {
+  balances.set(page, 1000)
+  await signIn(page, 'bayi')
+  await page.goto('/urunler')
+  await page.locator(`[data-product="${id(55)}"]`).getByRole('button', { name: 'Sumak sepete ekle' }).click()
+  await expect(page.locator(`[data-product="${id(55)}"]`).getByText('1 adet')).toBeVisible()
+  await page.goto('/sepet')
+  await page.getByRole('radio', { name: /Bakiyemden öde/ }).check()
+  await page.getByRole('button', { name: 'Sipariş bilgilerini incele' }).click()
+  await page.getByRole('region', { name: 'Sipariş ön bilgilendirmesi' }).getByRole('checkbox').check()
+  await audit(page)
+  await page.getByRole('button', { name: 'Bakiyemden öde ve siparişi ver' }).click()
+  await expect(page).toHaveURL(/odeme-basarili\?order_id=/)
+  const calls = sent.get(page)!.filter(call => call.name === 'odeme')
+  expect(calls.map(call => call.body.paymentMethod)).toEqual(['bakiye', 'bakiye'])
+  for (const { body } of calls) expect(Object.keys(body).filter(key => /tutar|fiyat|total|price|amount|bakiye/i.test(key))).toEqual([])
+
+  balances.set(page, -95)
+  await page.goto('/urunler')
+  await page.locator(`[data-product="${id(55)}"]`).getByRole('button', { name: 'Sumak sepete ekle' }).click()
+  await expect(page.locator(`[data-product="${id(55)}"]`).getByText('1 adet')).toBeVisible()
+  await page.goto('/sepet')
+  await page.getByRole('radio', { name: /Bakiyemden öde/ }).check()
+  await expect(page.getByRole('link', { name: 'Bakiye yükle' })).toHaveAttribute('href', '/bakiyem')
+  await expect(page.getByRole('button', { name: 'Sipariş bilgilerini incele' })).toBeDisabled()
+  await audit(page)
+  expect(errors.get(page)).toEqual([])
+})
+
+test('XML siparişi bakiyeden ödenebilir, dekont istenmez', async ({ page }) => {
+  balances.set(page, 1000)
+  await signIn(page, 'xml_musteri')
+  await page.goto('/xml-siparis')
+  await page.getByRole('searchbox', { name: 'Ürün ara' }).last().fill('sumak')
+  await page.locator('.hit').click()
+  await page.getByRole('button', { name: 'Ekle', exact: true }).click()
+  await page.getByRole('radio', { name: /Trendyol/ }).check()
+  await page.getByRole('radio', { name: 'Aras Kargo' }).check()
+  await page.getByLabel('Barkod').fill('ORNEK123')
+  await page.getByRole('radio', { name: /Bakiyemden öde/ }).check()
+  await expect(page.getByText('Müşteri adı (isteğe bağlı)')).toBeVisible()
+  await audit(page)
+  await page.getByRole('button', { name: 'Siparişi gönder' }).click()
+  await expect(page).toHaveURL(/xml-siparislerim/)
+  const { body } = sent.get(page)!.find(call => call.name === 'create')!
+  expect(body.paymentMethod).toBe('bakiye')
+  expect(body.idempotencyKey).toMatch(/^[0-9a-f-]{36}$/)
+  expect(errors.get(page)).toEqual([])
+})
+
+test('yönetici Bakiye sekmesinde talebi onaylar, elle yükler, kampanya açar ve hareketi geri alır', async ({ page }, testInfo) => {
+  await signIn(page, 'admin')
+  const shot = (name: string) => page.screenshot({ path: testInfo.outputPath(`${name}.png`), fullPage: true })
+  const dialog = page.getByRole('dialog').filter({ has: page.locator('form') })
+  const fits = async () => expect(await dialog.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0)
+  const call = (name: string) => sent.get(page)!.find(entry => entry.name === name)!.body
+  await page.goto('/admin/bakiye')
+  await expect(page.getByRole('heading', { name: 'Örnek Bayi' })).toBeVisible()
+  await expect(page.locator('#admin-sidebar').getByLabel('1 bekleyen talep')).toHaveText('1')
+  await audit(page)
+  await shot('talepler')
+  await page.getByRole('button', { name: 'Onayla', exact: true }).click()
+  await dialog.getByLabel(/Banka hesabınıza gelen tutar/).fill('1.200')
+  await expect(dialog.getByRole('status')).toContainText('₺1.300,00')
+  await fits()
+  await dialog.getByRole('button', { name: 'Para geldi, bakiyeye ekle' }).click()
+  await expect(dialog).toBeHidden()
+  expect(call('bakiye_talep_karar')).toEqual({ p_talep_id: id(801), p_onay: true, p_tutar: 1200, p_not: null })
+
+  await page.getByRole('button', { name: 'Müşteri bakiyeleri' }).click()
+  await audit(page)
+  await shot('musteriler')
+  await page.getByRole('button', { name: 'Bakiye işlemi' }).first().click()
+  await dialog.getByLabel('Tutar (TL)').fill('1.000')
+  await dialog.getByLabel(/^Açıklama/).fill('Elden alındı')
+  await expect(dialog.getByRole('status')).toContainText('₺2.200,00')
+  await fits()
+  await page.screenshot({ path: testInfo.outputPath('islem.png') })
+  await dialog.getByRole('button', { name: 'Kaydet', exact: true }).click()
+  await expect(dialog).toBeHidden()
+  expect(call('bakiye_elle_islem')).toMatchObject({ p_musteri_id: id(98), p_islem: 'yukle', p_tutar: 1000, p_kampanya_uygula: true })
+
+  await page.getByRole('button', { name: 'Kampanyalar', exact: true }).click()
+  await audit(page)
+  await shot('kampanyalar')
+  await page.getByRole('button', { name: 'Yeni kampanya' }).click()
+  await dialog.getByLabel('Kampanya adı').fill('Büyük yükleme')
+  await dialog.getByLabel('En az yükleme tutarı (TL)').fill('5.000')
+  await dialog.getByLabel('Hediye türü').selectOption('yuzde')
+  await dialog.getByLabel('Hediye yüzdesi').fill('12,5')
+  await expect(dialog.getByRole('status')).toContainText('₺5.625')
+  await fits()
+  await dialog.getByRole('button', { name: 'Kampanyayı başlat' }).click()
+  await expect(dialog).toBeHidden()
+  expect(call('POST bakiye_kampanyalari')).toMatchObject({ ad: 'Büyük yükleme', alt_tutar: 5000, hediye_turu: 'yuzde', hediye_degeri: 12.5, hedef: 'hepsi', bitis: null })
+
+  await page.getByRole('button', { name: 'Hareketler', exact: true }).click()
+  await audit(page)
+  await shot('hareketler')
+  await expect(page.getByRole('button', { name: 'Geri al' })).toHaveCount(1)
+  await page.getByRole('button', { name: 'Geri al' }).click()
+  await dialog.getByLabel(/Neden geri/).fill('Yanlış müşteri')
+  await fits()
+  await dialog.getByRole('button', { name: 'Geri al', exact: true }).click()
+  await expect(dialog).toBeHidden()
+  expect(call('bakiye_geri_al')).toEqual({ p_hareket_id: id(810), p_aciklama: 'Yanlış müşteri' })
   expect(errors.get(page)).toEqual([])
 })

@@ -29,7 +29,8 @@ import PriceLocked from '../components/PriceLocked'
 import { categoryPathMap, displayName, productIdFromParam, productPath } from '../lib/seo-paths.mjs'
 import toast from 'react-hot-toast'
 import XmlOrderFields from '../components/XmlOrderFields'
-import { emptyXmlOrderFields, invokeErrorMessage, preferXmlStocks, useXmlOrderOptions, xmlOrderFieldsError, xmlOrderFieldsPayload } from '../lib/xml-order'
+import { useBakiye } from '../lib/bakiye'
+import { emptyXmlOrderFields, preferXmlStocks, sendXmlOrder, useXmlOrderOptions, xmlOrderFieldsError } from '../lib/xml-order'
 import { shippingSummary, useShippingInfo } from '../lib/shipping'
 import { attachViewerPrices, loadViewerPrices, PRODUCT_PUBLIC_COLUMNS, STOREFRONT_STOCK_COLUMNS } from '../lib/stock-prices'
 
@@ -65,6 +66,7 @@ export default function UrunDetay() {
   // XML müşterisi ürün sayfasından doğrudan pazaryeri siparişi verir (sepet yerine).
   const isXmlCustomer = Boolean(user && musteriData?.musteri_tipi === 'xml_musteri')
   const { options: xmlOptions, error: xmlOptionsError } = useXmlOrderOptions(isXmlCustomer)
+  const bakiye = useBakiye()
   const [xmlFields, setXmlFields] = useState(emptyXmlOrderFields)
   const [xmlSubmitting, setXmlSubmitting] = useState(false)
   const [benzerUrunler, setBenzerUrunler] = useState<CatalogProduct[]>([])
@@ -255,18 +257,13 @@ export default function UrunDetay() {
     if (problem) { toast.error(problem); return }
     setXmlSubmitting(true)
     try {
-      const { data, error } = await supabase.functions.invoke('xml-musteri-siparis', { body: {
-        action: 'create',
-        items: [{ urun_id: urun.id, birim_turu: secilenStok.birim_turu, birim_adedi: secilenStok.birim_adedi, birim_adedi_turu: secilenStok.birim_adedi_turu || secilenStok.birim_turu, miktar }],
-        ...(await xmlOrderFieldsPayload(xmlFields, xmlOptions)),
-      } })
-      if (error || data?.error) throw new Error(await invokeErrorMessage(error, data, 'Sipariş gönderilemedi'))
-      toast.success(`${data.data.siparisNo} numaralı siparişiniz oluşturuldu`)
-      if (mounted.current) setXmlFields((current) => ({ ...emptyXmlOrderFields, platform: current.platform, carrier: current.carrier, packaging: current.packaging }))
+      const siparisNo = await sendXmlOrder([{ urun_id: urun.id, birim_turu: secilenStok.birim_turu, birim_adedi: secilenStok.birim_adedi, birim_adedi_turu: secilenStok.birim_adedi_turu || secilenStok.birim_turu, miktar }], xmlFields, xmlOptions)
+      toast.success(`${siparisNo} numaralı siparişiniz oluşturuldu`)
+      if (mounted.current) setXmlFields((current) => ({ ...emptyXmlOrderFields, platform: current.platform, carrier: current.carrier, packaging: current.packaging, payment: current.payment }))
     } catch (error: any) {
       toast.error(error.message || 'Sipariş gönderilemedi')
     } finally {
-      if (mounted.current) setXmlSubmitting(false)
+      if (mounted.current) { setXmlSubmitting(false); void bakiye.yenile() }
     }
   }
 
@@ -286,6 +283,9 @@ export default function UrunDetay() {
   const kategoriYolu = urun.kategoriler?.id ? categoryPathMap(categories).get(urun.kategoriler.id) : null
   const ad = displayName(urun.urun_adi)
   const paket = (stok: any) => akilliBirimGoster(stok.birim_adedi || 1, stok.birim_adedi_turu || stok.birim_turu)
+  const xmlToplam = fiyat * miktar + (xmlFields.packaging && xmlOptions ? xmlOptions.packaging_fee * miktar : 0) + Number(xmlOptions?.dropshipping_fee || 0)
+  // Yalnız yol gösterir; bakiye sipariş anında sunucuda denetlenir.
+  const eksikBakiye = xmlFields.payment === 'bakiye' ? Math.max(0, Math.round((xmlToplam - bakiye.toplam) * 100) / 100) : 0
   const tukendi = status.inStock === false
   const azKaldi = status.inStock && status.left !== undefined && status.left <= 5
   const kunye = [['Kategori', urun.kategoriler?.kategori_adi], ['Marka', urun.markalar?.marka_adi && displayName(urun.markalar.marka_adi)], ['Paket', secilenStok && paket(secilenStok)], ['Ürün kodu', urun.urun_kodu]].filter(([, value]) => value)
@@ -321,9 +321,9 @@ export default function UrunDetay() {
             {isXmlCustomer ? <div className="sandBox xmlBuy">
               <h2 className="sub">XML siparişi</h2>
               <Quantity value={miktar} min={minimumMiktar} onChange={setMiktar} />
-              {xmlOptions ? <XmlOrderFields options={xmlOptions} value={xmlFields} onChange={setXmlFields} unitCount={miktar} onError={message => toast.error(message)} /> : <p className="hint">{xmlOptionsError || 'Sipariş seçenekleri yükleniyor…'}</p>}
-              {xmlOptions && secilenStok && (xmlFields.packaging || Number(xmlOptions.dropshipping_fee || 0) > 0) && <p>Tahmini toplam: <strong>{formatPrice(fiyat * miktar + (xmlFields.packaging ? xmlOptions.packaging_fee * miktar : 0) + Number(xmlOptions.dropshipping_fee || 0))}</strong> <small>({[xmlFields.packaging && 'ambalaj', Number(xmlOptions.dropshipping_fee || 0) > 0 && `${formatPrice(Number(xmlOptions.dropshipping_fee))} dropshipping bedeli`].filter(Boolean).join(' ve ')} dahil)</small></p>}
-              <button type="button" className="button w-full" onClick={() => { void handleXmlOrder() }} disabled={!secilenStok || !xmlOptions || xmlSubmitting} aria-busy={xmlSubmitting}><ShoppingBag size={19} aria-hidden="true" />{xmlSubmitting ? 'Gönderiliyor…' : 'Sipariş oluştur'}</button>
+              {xmlOptions ? <XmlOrderFields options={xmlOptions} value={xmlFields} onChange={setXmlFields} unitCount={miktar} bakiye={bakiye.hedef ? bakiye.toplam : null} eksikBakiye={eksikBakiye} onError={message => toast.error(message)} /> : <p className="hint">{xmlOptionsError || 'Sipariş seçenekleri yükleniyor…'}</p>}
+              {xmlOptions && secilenStok && (xmlFields.packaging || Number(xmlOptions.dropshipping_fee || 0) > 0) && <p>Tahmini toplam: <strong>{formatPrice(xmlToplam)}</strong> <small>({[xmlFields.packaging && 'ambalaj', Number(xmlOptions.dropshipping_fee || 0) > 0 && `${formatPrice(Number(xmlOptions.dropshipping_fee))} dropshipping bedeli`].filter(Boolean).join(' ve ')} dahil)</small></p>}
+              <button type="button" className="button w-full" onClick={() => { void handleXmlOrder() }} disabled={!secilenStok || !xmlOptions || xmlSubmitting || eksikBakiye > 0} aria-busy={xmlSubmitting}><ShoppingBag size={19} aria-hidden="true" />{xmlSubmitting ? 'Gönderiliyor…' : 'Sipariş oluştur'}</button>
             </div> : secilenStok && <>
               {tukendi ? <button type="button" className="button ghost w-full" disabled>Stokta yok</button>
                 : <div className="flex flex-wrap gap-2">

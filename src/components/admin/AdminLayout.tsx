@@ -3,6 +3,7 @@ import { Outlet, Link, useNavigate, useLocation, Navigate } from 'react-router-d
 import { useAuth } from '../../contexts/AuthContext'
 import { useTheme } from '../../contexts/ThemeContext'
 import { SiteImage } from '../SiteImage'
+import { supabase } from '../../lib/supabase'
 import '../../styles/yonetim.css'
 import {
   LayoutDashboard,
@@ -25,6 +26,7 @@ import {
   Boxes,
   AlertTriangle,
   Menu,
+  Wallet,
   X
 } from 'lucide-react'
 
@@ -34,6 +36,7 @@ export default function AdminLayout() {
   const navigate = useNavigate()
   const location = useLocation()
   const [sidebarOpen, setSidebarOpen] = useState(false)
+  const [bekleyenBakiye, setBekleyenBakiye] = useState(0)
   const menuButtonRef = useRef<HTMLButtonElement>(null)
   const sidebarRef = useRef<HTMLDivElement>(null)
   const closeButtonRef = useRef<HTMLButtonElement>(null)
@@ -48,6 +51,15 @@ export default function AdminLayout() {
   useEffect(() => {
     setSidebarOpen(false)
   }, [location.pathname])
+
+  // Sayfa değiştikçe tazelenen bekleyen bakiye talebi sayısı.
+  useEffect(() => {
+    if (!isAdmin) return
+    let active = true
+    void supabase.from('bakiye_talepleri').select('id', { count: 'exact', head: true }).eq('durum', 'bekliyor')
+      .then(({ count }) => { if (active) setBekleyenBakiye(count || 0) })
+    return () => { active = false }
+  }, [isAdmin, location.pathname, location.search])
 
   useEffect(() => {
     if (!sidebarOpen) return
@@ -110,6 +122,7 @@ export default function AdminLayout() {
     { label: 'Müşteri', items: [
       { path: '/admin/musteriler', icon: Users, label: 'Müşteriler' },
       { path: '/admin/bayiler', icon: Store, label: 'Bayiler' },
+      { path: '/admin/bakiye', icon: Wallet, label: 'Bakiye' },
       { path: '/admin/iskonto', icon: Percent, label: 'İskonto Grupları' },
       { path: '/admin/sorular', icon: MessageSquare, label: 'Sorular' }
     ] },
@@ -138,7 +151,7 @@ export default function AdminLayout() {
             {group.items.map(item => {
               const Icon = item.icon
               const isActive = location.pathname === item.path || (item.path !== '/admin' && location.pathname.startsWith(`${item.path}/`))
-              return <Link key={item.path} to={item.path} aria-current={isActive ? 'page' : undefined} className={isActive ? 'on' : ''}><Icon size={18} aria-hidden="true" />{item.label}</Link>
+              return <Link key={item.path} to={item.path} aria-current={isActive ? 'page' : undefined} className={isActive ? 'on' : ''}><Icon size={18} aria-hidden="true" />{item.label}{item.path === '/admin/bakiye' && bekleyenBakiye > 0 && <em aria-label={`${bekleyenBakiye} bekleyen talep`}>{bekleyenBakiye}</em>}</Link>
             })}
           </div>)}
           <div className="toShop">

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import toast from 'react-hot-toast'
-import { AlertCircle, ArrowRight, ChevronDown, CreditCard, Landmark, Minus, Plus, RotateCcw, ShieldCheck, ShoppingBag, Trash2, Truck } from 'lucide-react'
+import { AlertCircle, ArrowRight, ChevronDown, CreditCard, Landmark, Minus, Plus, RotateCcw, ShieldCheck, ShoppingBag, Trash2, Truck, Wallet } from 'lucide-react'
 import IconButton from '../components/IconButton'
 import { Empty, Motif } from '../components/Motif'
 import { ProductPhoto } from '../components/ProductArt'
@@ -14,6 +14,7 @@ import { useAuth } from '../contexts/AuthContext'
 import { useSepet } from '../contexts/SepetContext'
 import { CHECKOUT_TERMINAL_CODES, cartVersion, nextCheckoutAttempt, type CheckoutAttempt } from '../lib/cart-commands'
 import { formatPrice } from '../lib/currency'
+import { useBakiye } from '../lib/bakiye'
 import { supabase } from '../lib/supabase'
 import { akilliBirimGoster } from '../utils/birimDonusturucu'
 import CheckoutReviewPanel from '../components/CheckoutReview'
@@ -142,12 +143,16 @@ export default function Sepet() {
     })
     return () => { active = false }
   }, [])
-  const methods = paymentSettings ? availablePaymentMethods(paymentSettings) : []
+  const bakiye = useBakiye()
+  // XML müşterisi siparişini XML sipariş ekranından verir; sepette bakiye yalnız bayiye açıktır.
+  const methods: PaymentMethod[] = [...(bakiye.hedef === 'bayi' ? ['bakiye' as const] : []), ...(paymentSettings ? availablePaymentMethods(paymentSettings) : [])]
   const indirimliToplam = Math.max(0, toplamTutar - kampanyaIndirimi)
   const shipping = useShippingInfo()
   const tahminiKargo = estimateShipping(shipping, indirimliToplam)
   const ucretsizKargoKalan = shipping?.freeThreshold && tahminiKargo ? Math.max(0, Math.ceil(shipping.freeThreshold - indirimliToplam)) : 0
   const sepetMesgul = bekleyenStoklar.size > 0
+  // Yalnız yol gösterir; tutar ve bakiye sipariş anında sunucuda denetlenir.
+  const eksikBakiye = paymentMethod === 'bakiye' ? Math.max(0, Math.round((indirimliToplam + (tahminiKargo || 0) - bakiye.toplam) * 100) / 100) : 0
 
   // Sepet yenilenince satış dışı satır listede de işaretlenir.
   async function satisDisiUyar(message?: string) {
@@ -231,6 +236,7 @@ export default function Sepet() {
         await satisDisiUyar(response.error?.message)
         return
       }
+      if (code === 'BAKIYE_YETERSIZ') { setReview(null); setReviewAccepted(false); await bakiye.yenile() }
       if (code === 'DELIVERY_CONTACT_REQUIRED') {
         toast.error('Ödemeden önce hesabınızda ad soyad, teslimat adresi ve telefon numarası girin.')
         navigate('/hesabim')
@@ -323,9 +329,10 @@ export default function Sepet() {
           <legend>Ödeme yöntemi</legend>
           <div className="choices">{methods.map(method => <label key={method} className={`choice ${paymentMethod === method ? 'on' : ''}`}>
             <input type="radio" name="paymentMethod" value={method} checked={paymentMethod === method} disabled={loading} onChange={() => { setPaymentMethod(method); checkoutAttempt.current = null }} />
-            {method === 'havale' ? <Landmark size={20} aria-hidden="true" /> : <CreditCard size={20} aria-hidden="true" />}<span><b>{PAYMENT_METHOD_LABELS[method]}</b></span>
+            {method === 'havale' ? <Landmark size={20} aria-hidden="true" /> : method === 'bakiye' ? <Wallet size={20} aria-hidden="true" /> : <CreditCard size={20} aria-hidden="true" />}<span><b>{PAYMENT_METHOD_LABELS[method]}</b>{method === 'bakiye' && <small>Bakiyeniz: {formatPrice(bakiye.toplam)}</small>}</span>
           </label>)}</div>
           {!methods.length && <p role="status" className="hint">{settingsError ? 'Ödeme bilgileri alınamadı. Sayfayı yenileyin.' : paymentSettings ? 'Şu anda açık bir ödeme yöntemi bulunmuyor.' : 'Ödeme bilgileri yükleniyor…'}</p>}
+          {eksikBakiye > 0 && methods.includes('bakiye') && <p role="status" className="hint">Bakiyeniz bu sipariş için <b>{formatPrice(eksikBakiye)}</b> eksik. Sipariş tutarının tamamı bakiyeden ödenir. <Link to="/bakiyem" className="link">Bakiye yükle</Link></p>}
           {paymentMethod === 'havale' && methods.includes('havale') && paymentSettings && <BankTransferDetails details={paymentSettings} />}
         </fieldset>
         {usesConsumerCheckout(musteriData?.musteri_tipi) && <details data-testid="consumer-checkout-information" className="doc">
@@ -337,14 +344,14 @@ export default function Sepet() {
             <p className="hint">Siparişe özel yürürlükteki koşullar son inceleme adımında gösterilir.</p></div>
         </details>}
         {review && <CheckoutReviewPanel review={review} accepted={reviewAccepted} onAccept={setReviewAccepted} />}
-        {user ? <button type="button" onClick={handleOdemeYap} disabled={loading || sepetMesgul || !methods.includes(paymentMethod) || Boolean(review && !reviewAccepted)} aria-busy={loading} className="button mt-4 w-full">
-          <CreditCard size={19} aria-hidden="true" />{loading ? 'İşleniyor…' : !review ? 'Sipariş bilgilerini incele' : paymentMethod === 'havale' ? 'Havale ile sipariş oluştur' : 'Ödemeye geç'}
+        {user ? <button type="button" onClick={handleOdemeYap} disabled={loading || sepetMesgul || !methods.includes(paymentMethod) || eksikBakiye > 0 || Boolean(review && !reviewAccepted)} aria-busy={loading} className="button mt-4 w-full">
+          {paymentMethod === 'bakiye' ? <Wallet size={19} aria-hidden="true" /> : <CreditCard size={19} aria-hidden="true" />}{loading ? 'İşleniyor…' : !review ? 'Sipariş bilgilerini incele' : paymentMethod === 'havale' ? 'Havale ile sipariş oluştur' : paymentMethod === 'bakiye' ? 'Bakiyemden öde ve siparişi ver' : 'Ödemeye geç'}
         </button> : <div className="mt-4 grid gap-2">
           <Link to="/giris?redirect=/sepet" className="button w-full"><ShoppingBag size={19} aria-hidden="true" />Giriş yap ve siparişi tamamla</Link>
           <Link to="/kayit" className="button ghost w-full">Hesabınız yok mu? Üye olun</Link>
           <p className="hint text-center">Sepetiniz bu cihazda saklanır, giriş yapınca hesabınıza aktarılır.</p>
         </div>}
-        <p className="pay"><ShieldCheck size={19} aria-hidden="true" /><span>{paymentMethod === 'havale' ? 'Sipariş oluşturunca tutar ve transfer açıklaması gösterilir. Ödemeniz onaylanana kadar sipariş havale bekler.' : 'Ödeme PayTR üzerinden güvenli sayfada tamamlanır; kart bilgileriniz bu sitede saklanmaz.'}</span></p>
+        <p className="pay"><ShieldCheck size={19} aria-hidden="true" /><span>{paymentMethod === 'havale' ? 'Sipariş oluşturunca tutar ve transfer açıklaması gösterilir. Ödemeniz onaylanana kadar sipariş havale bekler.' : paymentMethod === 'bakiye' ? 'Tutar bakiyenizden düşer ve siparişiniz hemen işleme alınır. Sipariş iptal edilirse tutar bakiyenize döner.' : 'Ödeme PayTR üzerinden güvenli sayfada tamamlanır; kart bilgileriniz bu sitede saklanmaz.'}</span></p>
       </aside>
     </div>
   </section>

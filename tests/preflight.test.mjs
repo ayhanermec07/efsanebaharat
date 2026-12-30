@@ -42,8 +42,11 @@ test('görsel ve sipariş fişi yüklemelerinde dosya sınırı/doğrulaması va
   assert.match(imageUpload, /MAX_IMAGE_BYTES/)
   assert.match(imageUpload, /ALLOWED_BUCKETS/)
   assert.match(imageUpload, /Dosya MIME tipi ile imza uyusmuyor/)
-  assert.match(xmlOrder, /Fis dosyasinin turu dogrulanamadi/)
-  assert.match(xmlOrder, /8 \* 1024 \* 1024/)
+  // XML siparişi ve bakiye talebi aynı dosya denetimini kullanır.
+  const receipt = read('supabase/functions/_shared/receipt-file.ts')
+  assert.match(receipt, /Dosyanın türü doğrulanamadı/)
+  assert.match(receipt, /8 \* 1024 \* 1024/)
+  for (const source of [xmlOrder, read('supabase/functions/bakiye/index.ts')]) assert.match(source, /decodeReceipt[\s\S]*from '\.\.\/_shared\/receipt-file\.ts'/)
 })
 
 test('tarayıcı kaynak kodunda servis rolü anahtarı kullanılmıyor', () => {

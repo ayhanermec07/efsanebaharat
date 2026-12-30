@@ -12,12 +12,12 @@ import { supabase } from '../lib/supabase'
 import { useXmlOrderOptions } from '../lib/xml-order'
 
 interface Order {
-  id: string; siparis_no: string; toplam_tutar: number; siparis_durumu: string; odeme_durumu: string; olusturma_tarihi: string; receiptUrl?: string | null; siparis_fis_adi?: string | null
+  id: string; siparis_no: string; toplam_tutar: number; siparis_durumu: string; odeme_durumu: string; payment_method?: string | null; olusturma_tarihi: string; receiptUrl?: string | null; siparis_fis_adi?: string | null
   xml_platform?: string | null; xml_kargo_firmasi?: string | null; xml_barkod?: string | null; labelUrl?: string | null; xml_etiket_adi?: string | null; xml_ambalaj?: boolean; xml_ambalaj_ucreti?: number; xml_dropshipping_ucreti?: number; siparis_notu?: string | null
   items: Array<{ miktar: number; birim_turu: string; birim_adedi?: number; birim_adedi_turu?: string; toplam_fiyat: number; urunler?: { urun_adi?: string } | null }>
 }
 function status(order: Order): [string, StatusTone] {
-  if (order.odeme_durumu === 'fis_kontrol_bekliyor') return [order.receiptUrl ? 'Fiş kontrolü bekliyor' : 'Onay bekliyor', 'wait']
+  if (order.odeme_durumu === 'fis_kontrol_bekliyor') return [order.payment_method !== 'bakiye' && order.receiptUrl ? 'Fiş kontrolü bekliyor' : 'Onay bekliyor', 'wait']
   const values: Record<string, [string, StatusTone]> = { hazirlaniyor: ['Hazırlanıyor', 'prep'], kargoda: ['Kargoda', 'ship'], teslim_edildi: ['Teslim edildi', 'done'], iptal_edildi: ['İptal edildi', 'stop'], beklemede: ['Onay bekliyor', 'wait'] }
   return values[order.siparis_durumu] || [order.siparis_durumu || 'İşleniyor', 'off']
 }
@@ -44,6 +44,7 @@ export default function XmlSiparislerim() {
     {orders.length === 0 ? <Empty title="Henüz sipariş yok"><p>İlk siparişinizi oluşturduktan sonra burada göreceksiniz.</p></Empty>
       : orders.map(order => { const [label, tone] = status(order); return <article key={order.id} className="order">
         <div className="orderHead"><div><b className="break-all">{order.siparis_no}</b><small>{new Date(order.olusturma_tarihi).toLocaleString('tr-TR', { day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit' })}</small></div><Status tone={tone}>{label}</Status></div>
+        {order.payment_method === 'bakiye' && <p>{order.siparis_durumu === 'iptal_edildi' ? 'Tutar bakiyenize iade edildi.' : order.odeme_durumu === 'fis_kontrol_bekliyor' ? 'Tutar bakiyenizden ayrıldı.' : 'Bakiyeden ödendi.'}</p>}
         <div className="orderLines plain">{order.items.map((item, index) => <div key={index}><span className="min-w-0 break-words">{displayName(item.urunler?.urun_adi || 'Ürün')} <small>{item.birim_adedi ? `${item.birim_adedi} ${item.birim_adedi_turu || item.birim_turu}` : item.birim_turu} × {item.miktar}</small></span><span>{formatPrice(Number(item.toplam_fiyat))}</span></div>)}</div>
         {order.xml_platform && <dl className="facts">
           <div><dt>Platform</dt><dd>{optionLabel('platforms', order.xml_platform)}</dd></div>

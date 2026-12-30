@@ -15,7 +15,7 @@ export default function OdemeBasarili() {
   const { user, musteriData, loading: authLoading } = useAuth()
   const [searchParams] = useSearchParams()
   const orderId = searchParams.get('order_id')
-  const [order, setOrder] = useState<{ bank_details: BankDetails; siparis_no: string; toplam_tutar: number } | null>(null)
+  const [order, setOrder] = useState<{ bank_details: BankDetails; siparis_no: string; toplam_tutar: number; payment_method: string } | null>(null)
   const [state, setState] = useState<PaymentState>('loading')
 
   // PayTR sonucu iFrame içinde açar; sonuç sayfası tam pencerede gösterilir.
@@ -47,7 +47,7 @@ export default function OdemeBasarili() {
 
   const content = {
     transfer: { icon: Clock3, iconClass: 'wait', title: 'Siparişiniz alındı, havale bekleniyor', message: 'Aşağıdaki hesaba sipariş tutarını gönderin. Ödemeniz onaylanınca siparişiniz hazırlanacak.' },
-    paid: { icon: CheckCircle, iconClass: 'ok', title: 'Ödeme onaylandı', message: 'Siparişiniz başarıyla oluşturuldu. Ödemeniz onaylandı ve hazırlık süreci başlayacak.' },
+    paid: { icon: CheckCircle, iconClass: 'ok', title: order?.payment_method === 'bakiye' ? 'Siparişiniz alındı' : 'Ödeme onaylandı', message: order?.payment_method === 'bakiye' ? `${formatPrice(order.toplam_tutar)} bakiyenizden düşüldü. Siparişiniz hazırlanacak.` : 'Siparişiniz başarıyla oluşturuldu. Ödemeniz onaylandı ve hazırlık süreci başlayacak.' },
     pending: { icon: Clock3, iconClass: 'wait', title: 'Ödeme onayı bekleniyor', message: 'Ödeme sağlayıcısından kesin sonuç bekleniyor. Sayfayı yenileyerek durumu tekrar kontrol edebilirsiniz.' },
     failed: { icon: AlertCircle, iconClass: '', title: 'Ödeme tamamlanmadı', message: 'Bu sipariş için başarılı bir ödeme onayı bulunmuyor. Sepetinizi kontrol edip tekrar deneyebilirsiniz.' },
     missing: { icon: AlertCircle, iconClass: 'wait', title: 'Sipariş doğrulanamadı', message: 'Dönüş bağlantısında sipariş bilgisi bulunmuyor.' },

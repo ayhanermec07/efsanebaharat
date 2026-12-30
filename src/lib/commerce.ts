@@ -20,7 +20,7 @@ export function formatOrderDocument(s:CommerceSnapshot,evidence?:{orderNumber?:s
   'SATICI',...Object.entries(s.seller).filter(([,v])=>v).map(([k,v])=>`${k}: ${v}`),
   'ALICI / TESLİMAT',...Object.entries(s.buyer).filter(([,v])=>v).map(([k,v])=>`${k}: ${v}`),
   'ÜRÜNLER',...s.items.map(i=>`${i.urun_adi} · ${i.birim_adedi??1} ${i.birim_turu} · ${i.miktar} × ${money(i.birim_fiyat)}${i.xml_tax_rate!=null?` · KDV %${i.xml_tax_rate}`:''}`),
-  `Ürünler: ${money(s.totals.subtotal)}`,`İndirim: ${money(s.totals.discount)}`,`Kargo: ${money(s.totals.shipping_fee)}`,`TOPLAM: ${money(s.totals.total)}`,s.vat_included?'Fiyatlara KDV dahildir.':'',`Ödeme: ${s.payment_method==='havale'?'Havale / EFT':'Kart'}`,
+  `Ürünler: ${money(s.totals.subtotal)}`,`İndirim: ${money(s.totals.discount)}`,`Kargo: ${money(s.totals.shipping_fee)}`,`TOPLAM: ${money(s.totals.total)}`,s.vat_included?'Fiyatlara KDV dahildir.':'',`Ödeme: ${s.payment_method==='havale'?'Havale / EFT':s.payment_method==='bakiye'?'Bakiye (ön ödeme)':'Kart'}`,
   ...Object.entries(s.documents).map(([k,v])=>`${COMMERCE_DOCUMENT_TITLES[k]||k}\n\n${v}`),
   evidence?.hash&&`Belge SHA256: ${evidence.hash}`,
  ].filter(Boolean).join('\n\n')

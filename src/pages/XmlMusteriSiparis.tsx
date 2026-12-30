@@ -11,7 +11,8 @@ import { useAuth } from '../contexts/AuthContext'
 import { supabase } from '../lib/supabase'
 import { attachViewerPrices, STOREFRONT_STOCK_COLUMNS } from '../lib/stock-prices'
 import XmlOrderFields from '../components/XmlOrderFields'
-import { emptyXmlOrderFields, invokeErrorMessage, preferXmlStocks, useXmlOrderOptions, xmlOrderFieldsError, xmlOrderFieldsPayload } from '../lib/xml-order'
+import { useBakiye } from '../lib/bakiye'
+import { emptyXmlOrderFields, preferXmlStocks, sendXmlOrder, useXmlOrderOptions, xmlOrderFieldsError } from '../lib/xml-order'
 
 interface Stock { id: string; urun_id: string; birim_turu: string; birim_adedi?: number; birim_adedi_turu?: string; fiyat: number; stok_grubu?: string }
 interface Product { id: string; urun_adi: string; urun_kodu?: string; stoklar: Stock[] }
@@ -75,6 +76,10 @@ export default function XmlMusteriSiparis() {
   const unitCount = items.reduce((sum, item) => sum + item.miktar, 0)
   const packagingFee = fields.packaging && options ? options.packaging_fee * unitCount : 0
   const dropshippingFee = items.length && options ? Number(options.dropshipping_fee || 0) : 0
+  const bakiye = useBakiye()
+  const tahminiToplam = total + packagingFee + dropshippingFee
+  // Yalnız yol gösterir; bakiye sipariş anında sunucuda denetlenir.
+  const eksikBakiye = fields.payment === 'bakiye' ? Math.max(0, Math.round((tahminiToplam - bakiye.toplam) * 100) / 100) : 0
   const fieldsError = xmlOrderFieldsError(fields, options)
   async function createOrder() {
     if (!user) return toast.error('Önce giriş yapmanız gerekiyor')
@@ -82,10 +87,9 @@ export default function XmlMusteriSiparis() {
     if (fieldsError) return toast.error(fieldsError)
     setSubmitting(true)
     try {
-      const { data, error } = await supabase.functions.invoke('xml-musteri-siparis', { body: { action: 'create', items: items.map(({ urun_id, birim_turu, birim_adedi, birim_adedi_turu, miktar }) => ({ urun_id, birim_turu, birim_adedi, birim_adedi_turu, miktar })), ...(await xmlOrderFieldsPayload(fields, options)) } })
-      if (error || data?.error) throw new Error(await invokeErrorMessage(error, data, 'Sipariş gönderilemedi'))
-      toast.success(`${data.data.siparisNo} numaralı siparişiniz gönderildi`); navigate('/xml-siparislerim')
-    } catch (error: any) { console.error(error); toast.error(error.message || 'Sipariş gönderilemedi') } finally { setSubmitting(false) }
+      const siparisNo = await sendXmlOrder(items.map(({ urun_id, birim_turu, birim_adedi, birim_adedi_turu, miktar }) => ({ urun_id, birim_turu, birim_adedi, birim_adedi_turu, miktar })), fields, options)
+      toast.success(`${siparisNo} numaralı siparişiniz gönderildi`); navigate('/xml-siparislerim')
+    } catch (error: any) { console.error(error); toast.error(error.message || 'Sipariş gönderilemedi'); void bakiye.yenile() } finally { setSubmitting(false) }
   }
   if (authLoading || loading) return <AccountLoading />
 
@@ -114,15 +118,15 @@ export default function XmlMusteriSiparis() {
         </div>
       </div>
       <aside className="summary sand"><h2 className="mb-4">Gönderim bilgileri</h2>
-        {options ? <XmlOrderFields options={options} value={fields} onChange={setFields} unitCount={unitCount} onError={message => toast.error(message)} /> : <p className="hint">{optionsError || 'Sipariş seçenekleri yükleniyor…'}</p>}
+        {options ? <XmlOrderFields options={options} value={fields} onChange={setFields} unitCount={unitCount} bakiye={bakiye.hedef ? bakiye.toplam : null} eksikBakiye={eksikBakiye} onError={message => toast.error(message)} /> : <p className="hint">{optionsError || 'Sipariş seçenekleri yükleniyor…'}</p>}
         <dl>
           {packagingFee > 0 && <div><dt>Ambalaj</dt><dd>+{formatPrice(packagingFee)}</dd></div>}
           {dropshippingFee > 0 && <div><dt>Dropshipping bedeli</dt><dd>+{formatPrice(dropshippingFee)}</dd></div>}
-          <div className="total"><dt>Tahmini toplam</dt><dd>{formatPrice(total + packagingFee + dropshippingFee)}</dd></div>
+          <div className="total"><dt>Tahmini toplam</dt><dd>{formatPrice(tahminiToplam)}</dd></div>
         </dl>
         <p className="hint">Kesin tutar, gönderim sırasında geçerli fiyatlar üzerinden hesaplanır.</p>
         {items.length > 0 && fieldsError && <p className="error" role="status">{fieldsError}</p>}
-        <button type="button" disabled={submitting || !items.length || Boolean(fieldsError)} aria-busy={submitting} onClick={createOrder} className="button mt-4 w-full">{submitting ? 'Gönderiliyor…' : 'Siparişi gönder'}<ArrowRight size={19} aria-hidden="true" /></button>
+        <button type="button" disabled={submitting || !items.length || Boolean(fieldsError) || eksikBakiye > 0} aria-busy={submitting} onClick={createOrder} className="button mt-4 w-full">{submitting ? 'Gönderiliyor…' : 'Siparişi gönder'}<ArrowRight size={19} aria-hidden="true" /></button>
       </aside>
     </div>
   </AccountShell>

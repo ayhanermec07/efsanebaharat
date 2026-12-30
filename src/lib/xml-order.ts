@@ -22,12 +22,14 @@ export interface XmlOrderFieldsValue {
   lastName: string
   label: File | null
   receipt: File | null
+  /** havale: eskisi gibi onay/dekontla; bakiye: tutar sipariş verilirken bakiyeden ayrılır. */
+  payment: 'havale' | 'bakiye'
 }
 
 export const SELF_PLATFORM = 'kendim'
 export const MAX_XML_ORDER_FILE = 8 * 1024 * 1024
 
-export const emptyXmlOrderFields: XmlOrderFieldsValue = { platform: '', carrier: '', packaging: false, barcode: '', note: '', firstName: '', lastName: '', label: null, receipt: null }
+export const emptyXmlOrderFields: XmlOrderFieldsValue = { platform: '', carrier: '', packaging: false, barcode: '', note: '', firstName: '', lastName: '', label: null, receipt: null, payment: 'havale' }
 
 export function useXmlOrderOptions(enabled: boolean) {
   const [options, setOptions] = useState<XmlOrderOptions | null>(null)
@@ -57,7 +59,7 @@ export function xmlOrderFieldsError(value: XmlOrderFieldsValue, options: XmlOrde
   return null
 }
 
-function toBase64(file: File) {
+export function dosyaVerisi(file: File) {
   return new Promise<string>((resolve, reject) => { const reader = new FileReader(); reader.onload = () => resolve(String(reader.result || '')); reader.onerror = () => reject(new Error('Dosya okunamadı')); reader.readAsDataURL(file) })
 }
 
@@ -73,9 +75,28 @@ export async function xmlOrderFieldsPayload(value: XmlOrderFieldsValue, options:
     customerFirstName: value.firstName.trim(),
     customerLastName: value.lastName.trim(),
     // Etiket yalnız PDF zorunlu platformlarda gönderilir; başka platforma geçilince eski dosya gitmez.
-    ...(platform?.pdf_required && value.label ? { labelData: await toBase64(value.label), labelName: value.label.name } : {}),
-    ...(value.receipt ? { receiptData: await toBase64(value.receipt), receiptName: value.receipt.name } : {}),
+    ...(platform?.pdf_required && value.label ? { labelData: await dosyaVerisi(value.label), labelName: value.label.name } : {}),
+    ...(value.receipt && value.payment === 'havale' ? { receiptData: await dosyaVerisi(value.receipt), receiptName: value.receipt.name } : {}),
   }
+}
+
+// Bakiyeden ödemede cevap kaybolursa aynı sipariş aynı anahtarla yeniden gider; sunucu ikinci kez tahsil etmez.
+let bakiyeDenemesi: { imza: string; key: string } | null = null
+export type XmlOrderLine = { urun_id: string; birim_turu: string; birim_adedi?: number; birim_adedi_turu?: string; miktar: number }
+
+/** Siparişi gönderir ve sipariş numarasını döndürür; hata iletisi kullanıcıya gösterilebilir. */
+export async function sendXmlOrder(items: XmlOrderLine[], value: XmlOrderFieldsValue, options: XmlOrderOptions | null): Promise<string> {
+  const payload = { action: 'create', items, ...(await xmlOrderFieldsPayload(value, options)) }
+  let payment = {}
+  if (value.payment === 'bakiye') {
+    const imza = JSON.stringify(payload)
+    if (bakiyeDenemesi?.imza !== imza) bakiyeDenemesi = { imza, key: crypto.randomUUID() }
+    payment = { paymentMethod: 'bakiye', idempotencyKey: bakiyeDenemesi.key }
+  }
+  const { data, error } = await supabase.functions.invoke('xml-musteri-siparis', { body: { ...payload, ...payment } })
+  if (error || data?.error) throw new Error(await invokeErrorMessage(error, data, 'Sipariş gönderilemedi'))
+  bakiyeDenemesi = null
+  return String(data.data.siparisNo)
 }
 
 type UnitStock = { birim_turu: string; birim_adedi?: number | null; birim_adedi_turu?: string | null; stok_grubu?: string | null }

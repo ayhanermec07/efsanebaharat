@@ -689,3 +689,6 @@ h2.sub{font-size:28px;margin:14px 0 0}
 .filters.pills{display:flex;flex-wrap:wrap;margin:0}
 .authBox .dealer{margin:22px 0 0;text-align:left;align-items:center}
 .empty .button svg{margin:0;color:inherit}
+.balance .big{font-size:26px;font-weight:700;font-variant-numeric:tabular-nums}
+.gifts{display:grid;gap:8px}.gifts .notice{margin:0;width:100%;text-align:left;min-height:48px;font-weight:400}
+.moves small{display:block;white-space:normal}.moves b{font-weight:600}.moves span:last-child{font-variant-numeric:tabular-nums;white-space:nowrap}

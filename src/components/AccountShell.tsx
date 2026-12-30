@@ -1,6 +1,6 @@
 import { useEffect, useRef, type ReactNode } from 'react'
 import { NavLink, useLocation, useNavigate } from 'react-router-dom'
-import { FileText, LayoutDashboard, LogOut, MessageCircle, Package, Plus, Store, TrendingUp } from 'lucide-react'
+import { FileText, LayoutDashboard, LogOut, MessageCircle, Package, Plus, Store, TrendingUp, Wallet } from 'lucide-react'
 import { useAuth } from '../contexts/AuthContext'
 import { roleName } from '../lib/role-name'
 
@@ -19,6 +19,7 @@ export default function AccountShell({ title, label, lead, action, children }: {
   const links = [
     { to: '/hesabim', name: 'Hesabım ve siparişler', icon: Package },
     { to: '/sorularim', name: 'Sorularım', icon: MessageCircle },
+    ...(type === 'bayi' || type === 'xml_musteri' ? [{ to: '/bakiyem', name: 'Bakiyem', icon: Wallet }] : []),
     ...(type === 'bayi' ? [{ to: '/bayi-panel', name: 'Bayi paneli', icon: Store }, { to: '/bayi-dashboard', name: 'Bayi satışlarım', icon: TrendingUp }] : []),
     ...(type === 'xml_musteri' ? [{ to: '/xml-siparis', name: 'XML siparişi oluştur', icon: Plus }, { to: '/xml-siparislerim', name: 'XML siparişlerim', icon: FileText }] : []),
     ...(isAdmin ? [{ to: '/admin', name: 'Yönetim paneli', icon: LayoutDashboard }] : []),

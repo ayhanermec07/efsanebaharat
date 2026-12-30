@@ -1,7 +1,7 @@
-export type PaymentMethod = 'havale' | 'paytr'
+export type PaymentMethod = 'havale' | 'paytr' | 'bakiye'
 export type BankDetails = { bank_name: string; account_name: string; iban: string; account_no?: string }
 export type PaymentSettings = BankDetails & { havale_enabled: boolean; paytr_enabled: boolean }
-export const PAYMENT_METHOD_LABELS = { havale: 'Havale / EFT', paytr: 'Kart ile ödeme (PayTR)' }
+export const PAYMENT_METHOD_LABELS = { havale: 'Havale / EFT', paytr: 'Kart ile ödeme (PayTR)', bakiye: 'Bakiyemden öde' }
 
 export function validTransferDetails(settings: Partial<BankDetails>): boolean {
   const iban = settings.iban || ''
@@ -18,6 +18,9 @@ export function availablePaymentMethods(settings: Partial<PaymentSettings>): Pay
 }
 export function checkoutStorageKey(method: PaymentMethod) { return `efsane-checkout-denemesi.${method}` }
 export function paymentStatusLabel(method: string, status: string): string {
+  if (method === 'bakiye' && ['odendi', 'onaylandi'].includes(status)) return 'Bakiyeden ödendi'
+  if (method === 'bakiye' && status === 'fis_kontrol_bekliyor') return 'Bakiyeden ayrıldı, onay bekliyor'
+  if (method === 'bakiye' && status === 'reddedildi') return 'Bakiyeye iade edildi'
   if (status === 'odendi') return 'Ödendi'
   if (status === 'onaylandi') return 'Onaylandı'
   if (status === 'fis_kontrol_bekliyor') return 'Fiş kontrolü'
