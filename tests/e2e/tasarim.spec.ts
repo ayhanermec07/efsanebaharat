@@ -221,6 +221,30 @@ test('karttan sepete ekleme, sayaç, favori ve arama çalışır', async ({ page
   expect(errors.get(page)).toEqual([])
 })
 
+for (const [role, link] of [['musteri', '/hesabim'], ['bayi', '/bayi-panel'], ['xml_musteri', '/xml-siparis'], ['admin', '/admin']] as const) test(`Hesabım menüsü ${role} hesabında simgenin altında açılır`, async ({ page }, testInfo) => {
+  await signIn(page, role)
+  await page.goto('/favoriler')
+  const opener = page.getByRole('banner').getByRole('button', { name: 'Hesabım', exact: true }), menu = page.getByRole('dialog', { name: 'Hesabım', exact: true })
+  await opener.click()
+  await expect(menu).toBeVisible()
+  await menu.evaluate(el => Promise.all(el.getAnimations().map(item => item.finished)))
+  await expect(menu.locator(`a[href="${link}"]`)).toBeVisible()
+  await expect(menu.getByRole('button', { name: 'Çıkış yap' })).toBeInViewport()
+  const header = (await page.getByRole('banner').boundingBox())!, icon = (await opener.boundingBox())!, box = (await menu.boundingBox())!
+  expect(Math.abs(box.y - header.y - header.height)).toBeLessThanOrEqual(2)
+  expect(box.x).toBeLessThanOrEqual(icon.x)
+  expect(box.x + box.width).toBeGreaterThanOrEqual(icon.x + icon.width)
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0)
+  await page.screenshot({ path: testInfo.outputPath('hesabim.png') })
+  await page.keyboard.press('Escape')
+  await expect(menu).toBeHidden()
+  await expect(opener).toBeFocused()
+  await opener.click()
+  await menu.locator(`a[href="${link}"]`).click()
+  await expect(page).toHaveURL(new RegExp(`${link}(/|$)`))
+  await expect(page.locator('dialog[open]')).toHaveCount(0)
+})
+
 test('menü, kategori ve vitrin geçişleri klavye ve dokunmayla kullanılır', async ({ page }) => {
   await page.goto('/')
   const hero = page.getByRole('region', { name: 'Vitrin' }), first = await hero.getByRole('heading', { level: 2 }).textContent()
