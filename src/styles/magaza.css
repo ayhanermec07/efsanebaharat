@@ -719,3 +719,5 @@ h2.sub{font-size:28px;margin:14px 0 0}
 .balance .big{font-size:26px;font-weight:700;font-variant-numeric:tabular-nums}
 .gifts{display:grid;gap:8px}.gifts .notice{margin:0;width:100%;text-align:left;min-height:48px;font-weight:400}
 .moves small{display:block;white-space:normal}.moves b{font-weight:600}.moves span:last-child{font-variant-numeric:tabular-nums;white-space:nowrap}
+/* Başlık yazı tipinin eski usul rakamları (100 → ıoo) yerine eşit boylu rakam. font kısaltması bunu sıfırladığı için en sonda durur. */
+h1,h2,h3,.spot,.ribbon a,.nophoto em,.form legend,.siteFooter h3,.serif,.who b,.brandStrip a{font-variant-numeric:lining-nums}
