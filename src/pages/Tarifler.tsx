@@ -3,20 +3,22 @@ import { RotateCcw } from 'lucide-react'
 import { Banner, Empty } from '../components/Motif'
 import RecipeGrid, { RecipeGridSkeleton } from '../components/RecipeGrid'
 import { RECIPE_CATEGORIES, recipeListJsonLd, type RecipeCard } from '../lib/recipe'
+import { embeddedData, keepIfSame } from '../lib/embedded-data'
 import { loadRecipes } from '../lib/recipes'
 
 export default function Tarifler() {
-  const [recipes, setRecipes] = useState<RecipeCard[]>([])
-  const [state, setState] = useState<'loading' | 'ready' | 'error'>('loading')
+  const [recipes, setRecipes] = useState<RecipeCard[]>(() => embeddedData<RecipeCard[]>('tarif-listesi') || [])
+  const [state, setState] = useState<'loading' | 'ready' | 'error'>(() => recipes.length ? 'ready' : 'loading')
   const [attempt, setAttempt] = useState(0)
   const [category, setCategory] = useState('')
   const [search, setSearch] = useState('')
 
   useEffect(() => {
     let active = true
-    setState('loading')
-    loadRecipes().then(rows => { if (active) { setRecipes(rows); setState('ready') } },
-      error => { console.error('Tarifler yüklenemedi:', error); if (active) setState('error') })
+    const ready = embeddedData<RecipeCard[]>('tarif-listesi')?.length
+    if (!ready) setState('loading')
+    loadRecipes().then(rows => { if (active) { setRecipes(current => keepIfSame(current, rows)); setState('ready') } },
+      error => { console.error('Tarifler yüklenemedi:', error); if (active && !ready) setState('error') })
     return () => { active = false }
   }, [attempt])
 
@@ -41,7 +43,7 @@ export default function Tarifler() {
             {['', ...categories].map(name => <button key={name} type="button" className={category === name ? 'on' : ''} aria-pressed={category === name} onClick={() => setCategory(name)}>{name || 'Tümü'}</button>)}
           </div>
         </div>
-        {shown.length ? <RecipeGrid recipes={shown} /> : <Empty title="Tarif bulunamadı"><p>Başka bir kelime ya da tür deneyin.</p></Empty>}
+        {shown.length ? <RecipeGrid recipes={shown} eager /> : <Empty title="Tarif bulunamadı"><p>Başka bir kelime ya da tür deneyin.</p></Empty>}
       </>}
   </section>
 }

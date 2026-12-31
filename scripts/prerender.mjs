@@ -4,7 +4,7 @@
 // açılınca bu içerik uygulamayla değiştirilir. Ayrıca sitemap.xml, llms.txt, 404.html,
 // spa.html ve eski /urun/<uuid> adresleri için nginx 301 yönlendirmelerini yazar.
 // Yapılandırılmış mağaza kataloğu okunamazsa boş bir sürüm üretmek yerine derleme durur.
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -26,6 +26,7 @@ function loadTs(file) {
 }
 
 const { offerAvailability, publicProductOffer, publicProductDescription, productSnippet } = loadTs('src/lib/product-offer.ts')
+const { imageSources, productDetailSizes, recipeDetailSizes } = loadTs('src/utils/media.ts')
 const { PUBLIC_PRICES_ENABLED } = loadTs('src/lib/price-visibility.ts')
 
 export const esc = (value) => String(value ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
@@ -103,7 +104,7 @@ function branchIds(categories, id) {
 }
 
 // Şablondaki <head> ve <div id="root"> içeriğini sayfaya göre doldurur.
-export function renderPage(template, { title, description, canonical, robots = 'index,follow', image, type = 'website', ld = [], body = '' }) {
+export function renderPage(template, { title, description, canonical, robots = 'index,follow', image, type = 'website', ld = [], body = '', preload = [] }) {
   const head = [
     `<title>${esc(title)}</title>`,
     `<meta name="description" content="${esc(description)}" data-prerender />`,
@@ -117,6 +118,8 @@ export function renderPage(template, { title, description, canonical, robots = '
     canonical ? `<meta property="og:url" content="${esc(canonical)}" data-prerender />` : '',
     `<meta property="og:image" content="${esc(image || `${SITE}/logos/efsane-baharat-paylasim.png`)}" data-prerender />`,
     `<meta name="twitter:card" content="summary_large_image" data-prerender />`,
+    // data-prerender taşımaz: uygulama açılırken silinirse yükleme boşa gider.
+    ...preload,
     ...ld.map(jsonLd),
   ].filter(Boolean).join('\n  ')
   return template
@@ -127,6 +130,56 @@ export function renderPage(template, { title, description, canonical, robots = '
     // yazılar/fiyatlar görünüp kaybolur). Botlar HTML'i olduğu gibi okur; JavaScript'i
     // çalışmayan tarayıcıda içerik 3 sn sonra görünür hale gelir.
     .replace('<div id="root"></div>', `<div id="root"><style>@keyframes prerender-show{to{visibility:visible}}.prerender{visibility:hidden;animation:prerender-show 0s 3s forwards}</style><div class="prerender" style="max-width:72rem;margin:0 auto;padding:1rem;font-family:system-ui,sans-serif;line-height:1.5">${body}</div></div>`)
+}
+
+// Uygulamanın ilk görüntüsü için sayfanın kendi verisi (src/lib/embedded-data.ts okur).
+const embed = (id, data) => `<script type="application/json" id="${id}">${JSON.stringify(data).replace(/</g, '\\u003c')}</script>`
+const recipeCard = ({ id, slug, ad, kategori, ozet, sure_dakika, porsiyon, gorsel_url }) => ({ id, slug, ad, kategori, ozet, sure_dakika, porsiyon, gorsel_url })
+
+// Liste sayfasının ilk görseli veri beklenmeden indirilir. srcset/sizes sayfadaki <img> ile aynı olmalıdır.
+function imagePreload(src, variant, sizes, media) {
+  if (!src) return ''
+  const { src: href, srcSet } = imageSources(src, variant, media.base, media.enabled)
+  return `<link rel="preload" as="image" href="${esc(href)}"${srcSet ? ` imagesrcset="${esc(srcSet)}" imagesizes="${esc(sizes)}"` : ''} />`
+}
+
+// Sayfanın kendi kod parçası ve bağımlılıkları (Vite manifestinden).
+export function pagePreloads(manifest, page) {
+  const entry = Object.values(manifest).find((item) => item.isEntry)
+  const loaded = new Set()
+  const collect = (key, into) => {
+    const item = manifest[key]
+    if (!item || into.has(item.file)) return
+    into.add(item.file)
+    for (const next of item.imports || []) collect(next, into)
+  }
+  for (const key of entry?.imports || []) collect(key, loaded)
+  if (entry) loaded.add(entry.file)
+  const files = new Set()
+  collect(`src/pages/${page}.tsx`, files)
+  return [...files].filter((file) => !loaded.has(file)).map((file) => `<link rel="modulepreload" crossorigin href="/${esc(file)}" />`)
+}
+
+// Aynı kategoriden (yoksa markadan) sıradaki ürünler; halka biçiminde seçildiği için her ürün bağlantı alır.
+export function similarProducts(products, limit = 6) {
+  const result = new Map()
+  const groups = new Map()
+  for (const p of products) {
+    const key = p.kategori_id ? `k:${p.kategori_id}` : p.marka_id ? `m:${p.marka_id}` : null
+    if (key) groups.set(key, [...(groups.get(key) || []), p])
+  }
+  for (const group of groups.values()) group.forEach((p, i) => {
+    result.set(p.id, Array.from({ length: Math.min(limit, group.length - 1) }, (_, n) => group[(i + n + 1) % group.length]))
+  })
+  return result
+}
+
+// Ziyaretçide gizli dururken bile indirilir; uygulamadaki <img> ile aynı srcset/sizes verildiği için aynı dosya
+// bir kez iner. src botlar için asıl görseldir.
+function mainImage(src, image, name, sizes, media) {
+  if (!image) return ''
+  const { srcSet } = imageSources(src, 'detail', media.base, media.enabled)
+  return `<img src="${esc(image)}"${srcSet ? ` srcset="${esc(srcSet)}" sizes="${esc(sizes)}"` : ''} alt="${esc(name)}" width="480" height="480" style="max-width:100%;height:auto" />`
 }
 
 const nav = (links) => `<nav aria-label="Sayfa yolu"><ol style="display:flex;flex-wrap:wrap;gap:.5rem;list-style:none;padding:0">${links.map((l) => `<li><a href="${esc(l.path)}">${esc(l.name)}</a></li>`).join('<li>›</li>')}</ol></nav>`
@@ -211,7 +264,8 @@ async function fetchProductSeoRows({ supabaseUrl, anonKey }, ids, route) {
   return rows
 }
 
-export function buildSite({ template, products, categories, brands, recipes = [], availability = new Map(), commerce = {}, legalTexts = commerce.documents || {}, supabaseUrl = '' }) {
+export function buildSite({ template, products, categories, brands, recipes = [], availability = new Map(), commerce = {}, legalTexts = commerce.documents || {}, supabaseUrl = '',
+  bestsellers = [], campaigns = null, updatedAt = new Map(), manifest = {}, media = { base: '', enabled: false } }) {
   const seo = loadTs('src/lib/seo.ts')
   const { merchantPolicy, publishedLegalText } = loadTs('src/lib/legal-documents.ts')
   const { businessInfo } = loadTs('src/lib/business-info.ts')
@@ -221,6 +275,9 @@ export function buildSite({ template, products, categories, brands, recipes = []
   const sitemap = []
   const feedItems = []
   const redirects = []
+
+  const similar = similarProducts(products)
+  const preloads = Object.fromEntries(['AnaSayfa', 'Urunler', 'KategoriSayfasi', 'UrunDetay', 'Tarif', 'Tarifler', 'EnCokSatan'].map((name) => [name, pagePreloads(manifest, name)]))
 
   const storefrontLd = (route) => seo.storefrontStructuredData(route, SITE, businessInfo)
 
@@ -232,6 +289,7 @@ export function buildSite({ template, products, categories, brands, recipes = []
   const home = seo.publicPages['/']
   files.set('index.html', renderPage(template, {
     title: home.title, description: home.description, canonical: `${SITE}/`, ld: storefrontLd('/'),
+    preload: [...preloads.AnaSayfa, '<link rel="preload" as="image" href="/artwork/vitrin/ova800.webp" media="(max-width: 767px)" />'],
     body: `<h1>${esc(seo.STORE_HEADING)}</h1>
 <p>Efsane Baharat, Antalya Muratpaşa merkezli bir baharat ve doğal ürün toptancısıdır. Aktarlara, marketlere ve restoranlara toptan satış yapar; aynı ürünleri online mağazamızdan perakende olarak da satın alabilirsiniz. Baharatlar, kuru otlar, bitki çayları, tohumlar, doğal yağlar, sirkeler ve kişisel bakım ürünleri ürün yelpazemizdedir. Siparişler Türkiye'nin her yerine kargoyla gönderilir; kredi kartı, banka kartı ve havale/EFT ile ödeme yapılabilir.</p>
 <p>Perakende müşterilerin yanında bayi ve toptan alıcılara da hizmet veriyoruz: onaylı bayiler toptan fiyatları görür ve bayi XML ürün akışını kullanabilir. Bilgi için <a href="/bize-ulasin">iletişim sayfamızdan</a> yazabilirsiniz.</p>
@@ -244,7 +302,7 @@ export function buildSite({ template, products, categories, brands, recipes = []
   // Tüm ürünler
   const all = seo.publicPages['/urunler']
   files.set('urunler/index.html', renderPage(template, {
-    title: all.title, description: all.description, canonical: `${SITE}/urunler`,
+    title: all.title, description: all.description, canonical: `${SITE}/urunler`, preload: preloads.Urunler,
     ld: storefrontLd('/urunler'),
     body: `${nav([{ name: 'Ana sayfa', path: '/' }, { name: 'Ürünler', path: '/urunler' }])}<h1>Tüm ürünler</h1><p>${esc(all.description)}</p><h2>Kategoriler</h2>${categoryLinks(roots)}<h2>Ürün listesi (${products.length})</h2>${productListHtml(products, paths)}`,
   }))
@@ -257,6 +315,7 @@ export function buildSite({ template, products, categories, brands, recipes = []
   const recipePage = seo.publicPages['/tarifler']
   files.set('tarifler/index.html', renderPage(template, {
     title: recipePage.title, description: recipePage.description, canonical: `${SITE}/tarifler`, ld: recipes.length ? [recipeListJsonLd(recipes, SITE)] : [],
+    preload: [...preloads.Tarifler, imagePreload(recipes[0]?.gorsel_url, 'card', '(min-width: 640px) 31vw, 90vw', media), embed('tarif-listesi', recipes.map(recipeCard))],
     body: `<h1>Tarif defteri</h1><p>${esc(recipePage.description)}</p><ul>${recipes.map(recipe => `<li><a href="/tarif/${esc(recipe.slug)}">${esc(recipe.ad)}</a>: ${esc(recipe.ozet)}</li>`).join('')}</ul>`,
   }))
   sitemap.push({ loc: `${SITE}/tarifler`, priority: '0.6' })
@@ -267,23 +326,32 @@ export function buildSite({ template, products, categories, brands, recipes = []
     for (const id of new Set(recipe.malzemeler.flatMap((item) => item.urunler))) recipesByProduct.set(id, [...(recipesByProduct.get(id) || []), recipe])
     files.set(`${route.slice(1)}/index.html`, renderPage(template, {
       title: recipeTitle(recipe), description: recipeDescription(recipe), canonical: `${SITE}${route}`, image, type: 'article', ld: recipeJsonLd({ ...recipe, gorsel_url: image }, SITE),
+      preload: [...preloads.Tarif, embed('tarif-verisi', recipe)],
       body: `${nav([{ name: 'Ana sayfa', path: '/' }, { name: 'Tarif defteri', path: '/tarifler' }, { name: recipe.ad, path: route }])}<h1>${esc(recipe.ad)}</h1><p>${esc(recipe.ozet)}</p>
-${image ? `<img src="${esc(image)}" alt="${esc(recipe.ad)}" width="480" height="480" style="max-width:100%;height:auto" />` : ''}
+${mainImage(recipe.gorsel_url, image, recipe.ad, recipeDetailSizes, media)}
 <p>${durationText(recipe.sure_dakika)} · ${recipe.porsiyon} kişilik</p><h2>Malzemeler</h2><ul>${recipe.malzemeler.map(item => `<li>${esc(ingredientText(item))}${tagged(item).map((p, i) => `${i ? ', ' : ' — '}<a href="${esc(paths.product(p))}">${esc(displayName(p.urun_adi))}</a>`).join('')}</li>`).join('')}</ul>
 <h2>Hazırlanışı</h2><ol>${recipe.adimlar.map(step => `<li>${esc(step)}</li>`).join('')}</ol>
 ${recipe.puf_noktasi ? `<h2>Püf noktası</h2><p>${esc(recipe.puf_noktasi)}</p>` : ''}${recipe.sorular.length ? `<h2>Sık sorulan sorular</h2>${recipe.sorular.map((q) => `<h3>${esc(q.soru)}</h3><p>${esc(q.cevap)}</p>`).join('')}` : ''}${recipe.gorsel_atif ? `<p>Fotoğraf: ${esc(recipe.gorsel_atif)}</p>` : ''}`,
     }))
-    sitemap.push({ loc: `${SITE}${route}`, priority: '0.5', image })
+    sitemap.push({ loc: `${SITE}${route}`, priority: '0.5', image, lastmod: recipe.updated_at })
   }
 
   // Diğer sabit sayfalar (içerik uygulamada yüklenir)
   for (const p of ['/en-cok-satan', '/kampanyalar', '/bize-ulasin']) {
     const page = seo.publicPages[p]
+    // Aktif kampanya yoksa sayfa boştur: dizine ve site haritasına girmez. Okunamadıysa (null) eskisi gibi kalır.
+    const indexable = p !== '/kampanyalar' || campaigns === null || campaigns.length > 0
+    const listed = p === '/en-cok-satan' ? bestsellers : []
+    const campaignHtml = p === '/kampanyalar' && campaigns?.length
+      ? `<ul>${campaigns.map((c) => `<li><a href="/urunler?kampanya=${esc(c.id)}">${esc(c.ad)}</a>${c.aciklama ? `: ${esc(c.aciklama)}` : ''}</li>`).join('')}</ul>` : ''
+    const itemList = listed.length ? [{ '@context': 'https://schema.org', '@type': 'ItemList', name: page.title.split(' | ')[0], numberOfItems: listed.length,
+      itemListElement: listed.map((item, i) => ({ '@type': 'ListItem', position: i + 1, url: `${SITE}${paths.product(item)}`, name: displayName(item.urun_adi) })) }] : []
     const body = p === '/bize-ulasin'
       ? `<h1>İletişim</h1><p>${esc(page.description)}</p><p>Adres: ${esc(businessInfo.address)}</p><p>Telefon: <a href="${esc(businessInfo.phoneHref)}">${esc(businessInfo.phone)}</a> · WhatsApp: <a href="https://wa.me/905469542520">0546 954 25 20</a></p>`
-      : `<h1>${esc(page.title.split(' | ')[0])}</h1><p>${esc(page.description)}</p><p><a href="/urunler">Tüm ürünler</a></p>`
-    files.set(`${p.slice(1)}/index.html`, renderPage(template, { title: page.title, description: page.description, canonical: `${SITE}${p}`, ld: storefrontLd(p), body }))
-    sitemap.push({ loc: `${SITE}${p}`, priority: '0.6' })
+      : `<h1>${esc(page.title.split(' | ')[0])}</h1><p>${esc(page.description)}</p>${listed.length ? productListHtml(listed, paths) : ''}${campaignHtml}<p><a href="/urunler">Tüm ürünler</a></p>`
+    files.set(`${p.slice(1)}/index.html`, renderPage(template, { title: page.title, description: page.description, canonical: `${SITE}${p}`, ld: [...storefrontLd(p), ...itemList], body,
+      ...(indexable ? {} : { robots: 'noindex,follow' }), preload: p === '/en-cok-satan' ? preloads.EnCokSatan : [] }))
+    if (indexable) sitemap.push({ loc: `${SITE}${p}`, priority: '0.6' })
   }
 
   // Kategoriler
@@ -299,6 +367,7 @@ ${recipe.puf_noktasi ? `<h2>Püf noktası</h2><p>${esc(recipe.puf_noktasi)}</p>`
     const crumbs = [{ name: 'Ana sayfa', path: '/' }, ...trail.map((c) => ({ name: c.kategori_adi, path: paths.category(c.id) }))]
     files.set(`${paths.category(category.id).slice(1)}/index.html`, renderPage(template, {
       title, description, canonical: url,
+      preload: [...preloads.KategoriSayfasi, embed('kategori-listesi', categories.map((c) => trail.includes(c) ? c : { ...c, aciklama: null }))],
       ld: [
         breadcrumbLd(crumbs.map((c) => ({ name: c.name, url: `${SITE}${c.path}` }))),
         { '@context': 'https://schema.org', '@type': 'CollectionPage', name: category.kategori_adi, url, description,
@@ -335,18 +404,20 @@ ${recipe.puf_noktasi ? `<h2>Püf noktası</h2><p>${esc(recipe.puf_noktasi)}</p>`
     if (offers) productLd.offers = offers
     files.set(`${pathName.slice(1)}/index.html`, renderPage(template, {
       title: `${name} | Efsane Baharat`, description, canonical: url, image, type: 'product',
+      preload: preloads.UrunDetay,
       // Görselsiz üründe Product bilgisi yok: Google satıcı girişlerinde görsel zorunlu.
       ld: [...(image ? [productLd] : []), breadcrumbLd(crumbs.map((c) => ({ name: c.name, url: `${SITE}${c.path}` })))],
-      body: `${nav(crumbs)}<h1>${esc(name)}</h1>${image ? `<img src="${esc(image)}" alt="${esc(name)}" width="480" height="480" style="max-width:100%;height:auto" />` : ''}
+      body: `${nav(crumbs)}<h1>${esc(name)}</h1>${mainImage(image, image, name, productDetailSizes, media)}
 ${brand ? `<p>Marka: ${esc(brand)}</p>` : ''}${category ? `<p>Kategori: <a href="${esc(paths.category(category.id))}">${esc(category.kategori_adi)}</a></p>` : ''}
 ${variants.length ? `<h2>Seçenekler ve fiyatlar</h2><ul>${variants.map((s) => `<li>${esc(unitLabel(s))}: ${esc(money(s.fiyat))}</li>`).join('')}</ul><p>Fiyatlara KDV dahildir. Bayiler toptan fiyatları giriş yaptıktan sonra görür.</p>` : '<p>Bu ürün şu an satışta değil.</p>'}
 ${offers?.availability === 'https://schema.org/OutOfStock' ? '<p>Seçili paket için yeterli stok yok.</p>' : ''}
 ${own ? `<h2>Ürün açıklaması</h2><p>${esc(own)}</p>` : ''}
-${recipesByProduct.has(p.id) ? `<h2>Bu ürünle yapılan tarifler</h2><ul>${recipesByProduct.get(p.id).slice(0, 6).map((r) => `<li><a href="/tarif/${esc(r.slug)}">${esc(r.ad)}</a></li>`).join('')}</ul>` : ''}`,
+${recipesByProduct.has(p.id) ? `<h2>Bu ürünle yapılan tarifler</h2><ul>${recipesByProduct.get(p.id).slice(0, 6).map((r) => `<li><a href="/tarif/${esc(r.slug)}">${esc(r.ad)}</a></li>`).join('')}</ul>` : ''}
+${similar.get(p.id)?.length ? `<h2>Benzer ürünler</h2>${productListHtml(similar.get(p.id), paths)}` : ''}`,
     }))
     if (pathName !== `/urun/${p.id}`) redirects.push([`/urun/${p.id}`, pathName])
     if (p.id === '1c114f0b-0f74-45cf-9eac-fd3d3066d280') redirects.push(['/product/cubuk-tarcin/', pathName])
-    sitemap.push({ loc: url, priority: '0.6', image })
+    sitemap.push({ loc: url, priority: '0.6', image, lastmod: updatedAt.get(p.id) })
     // Google ürün akışı ürün sayfasıyla aynı veriden üretilir: fiyat, stok ve görsel tutarlı kalır.
     if (image && offers) feedItems.push({
       id: selected.id || p.id, title: name, description: own || description, link: url, image,
@@ -399,7 +470,7 @@ export function buildGoogleFeed(items) {
 export function buildSitemapXml(entries) {
   const seen = new Set()
   const body = entries.filter((e) => !seen.has(e.loc) && seen.add(e.loc)).map((e) =>
-    `  <url><loc>${esc(e.loc)}</loc>${e.image ? `<image:image><image:loc>${esc(e.image)}</image:loc></image:image>` : ''}</url>`).join('\n')
+    `  <url><loc>${esc(e.loc)}</loc>${e.lastmod ? `<lastmod>${esc(String(e.lastmod).slice(0, 10))}</lastmod>` : ''}${e.image ? `<image:image><image:loc>${esc(e.image)}</image:loc></image:image>` : ''}</url>`).join('\n')
   return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">\n${body}\n</urlset>\n`
 }
 
@@ -434,6 +505,45 @@ function buildLlmsTxt({ recipes, products, categories, roots, paths, businessInf
   return lines.join('\n')
 }
 
+// Uygulamadaki "Çok satanlar" rafının sırası (src/lib/storefront-products.ts loadBestsellers):
+// satış → panelden seçilen → son güncellenen görselli ürünler. Okunamazsa sayfa listesiz üretilir.
+export async function fetchBestsellers({ supabaseUrl, anonKey, products, limit = 20, fetchImpl = fetch }) {
+  const get = async (route, body) => {
+    const response = await fetchImpl(`${supabaseUrl}/rest/v1/${route}`, {
+      headers: { apikey: anonKey, ...(body && { 'content-type': 'application/json' }) }, signal: AbortSignal.timeout(20000),
+      ...(body && { method: 'POST', body: JSON.stringify(body) }),
+    })
+    if (!response.ok) throw new Error(`HTTP ${response.status}`)
+    return response.json()
+  }
+  try {
+    const sales = await get('rpc/popular_product_summary', { p_limit: limit })
+    const picked = await get('onerilen_urunler?select=urun_id&manuel_secim=eq.true&order=goruntuleme_sirasi.asc')
+    const recent = await get(`urunler?select=id&aktif_durum=eq.true&ana_gorsel_url=not.is.null&order=updated_at.desc&limit=${limit * 2}`)
+    const byId = new Map(products.map((p) => [p.id, p]))
+    const ids = new Set([...sales.map((r) => r.urun_id), ...picked.map((r) => r.urun_id), ...recent.map((r) => r.id)])
+    return [...ids].map((id) => byId.get(id)).filter((p) => p && publicPackages(p).length).slice(0, limit)
+  } catch (error) {
+    console.warn(`[prerender] Çok satanlar okunamadı (${error.message}).`)
+    return []
+  }
+}
+
+// Kampanyalar sayfasının gösterdiği aktif kampanyalar; okunamazsa null (sayfa dizinde kalır).
+export async function fetchCampaigns({ supabaseUrl, anonKey, fetchImpl = fetch, now = new Date().toISOString() }) {
+  try {
+    const response = await fetchImpl(`${supabaseUrl}/rest/v1/kampanyalar?select=id,ad,aciklama&aktif=eq.true&kapsam=neq.tum_urunler&baslangic_tarihi=lte.${now}&bitis_tarihi=gte.${now}`, {
+      headers: { apikey: anonKey }, signal: AbortSignal.timeout(20000),
+    })
+    if (!response.ok) throw new Error(`HTTP ${response.status}`)
+    const rows = await response.json()
+    return Array.isArray(rows) ? rows : null
+  } catch (error) {
+    console.warn(`[prerender] Kampanyalar okunamadı (${error.message}).`)
+    return null
+  }
+}
+
 export function buildRedirectsConf(redirects) {
   return redirects.map(([from, to]) => `location = ${from} { return 301 ${to}$is_args$args; }`).join('\n') + '\n'
 }
@@ -458,7 +568,16 @@ async function main() {
   const availabilityRows = await fetchProductSeoRows(lookup, catalog.products.flatMap(p => publicPackages(p).map(s => s.id)),
     ids => `rpc/stock_availability?p_stok_ids={${ids}}`)
   const availability = new Map(availabilityRows.map(row => [row.stok_id, row]))
-  const { files, redirects } = buildSite({ template, ...catalog, recipes, availability, commerce, supabaseUrl })
+  const connected = Boolean(supabaseUrl && anonKey)
+  const updatedRows = connected ? await fetchProductSeoRows(lookup, catalog.products.map((p) => p.id), (ids) => `urunler?select=id,updated_at&id=in.(${ids})`) : []
+  const manifestFile = path.join(dist, '.vite', 'manifest.json')
+  const manifest = existsSync(manifestFile) ? JSON.parse(readFileSync(manifestFile, 'utf8')) : {}
+  rmSync(path.join(dist, '.vite'), { recursive: true, force: true })
+  const { files, redirects } = buildSite({ template, ...catalog, recipes, availability, commerce, supabaseUrl, manifest,
+    bestsellers: connected ? await fetchBestsellers({ ...lookup, products: catalog.products }) : [],
+    campaigns: connected ? await fetchCampaigns(lookup) : null,
+    updatedAt: new Map(updatedRows.map((row) => [row.id, row.updated_at])),
+    media: { base: process.env.VITE_MEDIA_BASE_URL || '', enabled: process.env.VITE_MEDIA_TRANSFORMS === 'true' } })
   for (const [file, content] of files) {
     const target = path.join(dist, file)
     mkdirSync(path.dirname(target), { recursive: true })

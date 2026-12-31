@@ -10,6 +10,8 @@ export default defineConfig(({ command, mode }) => {
     validateProductionConfig(environment as Record<string, string>)
   }
   return ({
+  // Ön-üretim, sayfa parçalarını önden yüklemek için okur ve yayından önce siler.
+  build: { manifest: true },
   plugins: [
     react(),
     {

@@ -6,15 +6,22 @@ import RecipeIngredient from '../components/RecipeIngredient'
 import { SiteImage } from '../components/SiteImage'
 import { useAuth } from '../contexts/AuthContext'
 import { durationText, recipeDescription, recipeJsonLd, recipeTitle, type Recipe } from '../lib/recipe'
+import { embeddedData, keepIfSame } from '../lib/embedded-data'
 import { loadRecipe } from '../lib/recipes'
 import { applyRecipeSeo } from '../lib/recipe-seo'
 import { loadProductsByIds } from '../lib/storefront-products'
 import Bulunamadi from './Bulunamadi'
+import { recipeDetailSizes } from '../utils/media'
+
+const embeddedRecipe = (slug: string) => {
+  const recipe = embeddedData<Recipe>('tarif-verisi')
+  return recipe?.slug === slug ? recipe : null
+}
 
 export default function Tarif() {
   const { slug = '' } = useParams()
   const { user, musteriData } = useAuth()
-  const [recipe, setRecipe] = useState<Recipe | null>(null)
+  const [recipe, setRecipe] = useState<Recipe | null>(() => embeddedRecipe(slug))
   const [state, setState] = useState<'loading' | 'ready' | 'missing' | 'error'>('loading')
   const [attempt, setAttempt] = useState(0)
   const [products, setProducts] = useState<Map<string, any>>(new Map())
@@ -22,10 +29,11 @@ export default function Tarif() {
 
   useEffect(() => {
     let active = true
-    setState('loading')
-    setRecipe(null)
-    loadRecipe(slug).then(row => { if (active) { setRecipe(row); setState(row ? 'ready' : 'missing') } },
-      error => { console.error('Tarif yüklenemedi:', error); if (active) setState('error') })
+    const ready = embeddedRecipe(slug)
+    setState(ready ? 'ready' : 'loading')
+    setRecipe(current => keepIfSame(current, ready))
+    loadRecipe(slug).then(row => { if (active) { setRecipe(current => keepIfSame(current, row)); setState(row ? 'ready' : 'missing') } },
+      error => { console.error('Tarif yüklenemedi:', error); if (active && !ready) setState('error') })
     return () => { active = false }
   }, [slug, attempt])
 
@@ -46,14 +54,17 @@ export default function Tarif() {
 
   if (state === 'missing') return <Bulunamadi />
   if (state === 'error') return <section className="wrap blockSpace"><Empty page title="Tarif yüklenemedi"><p>Bağlantıyı kontrol edip tekrar deneyin.</p><button type="button" className="button" onClick={() => setAttempt(value => value + 1)}><RotateCcw size={18} aria-hidden="true" />Tekrar dene</button></Empty></section>
-  if (!recipe) return <section className="wrap pb-14" role="status" aria-label="Tarif yükleniyor"><div className="split top mt-14 animate-pulse"><div className="dish bg-[#eadfcd]" /><div className="h-64 rounded-xl bg-[#f3e9d6]" /></div></section>
+  // İskelet gerçek sayfayla aynı yerleşimdedir ve ekranı doldurur; tarif gelince içerik zıplamaz.
+  if (!recipe) return <section key="yukleniyor" className="wrap min-h-screen pb-14" role="status" aria-label="Tarif yükleniyor">
+    <Link to="/tarifler" className="back"><ArrowLeft size={18} aria-hidden="true" />Tarif defteri</Link>
+    <div className="split top animate-pulse"><div className="dish bg-[#eadfcd]" /><div className="h-64 rounded-xl bg-[#f3e9d6]" /></div></section>
 
   return <section className="wrap pb-14">
     {recipeJsonLd(recipe, window.location.origin).map(data => <script key={data['@type']} type="application/ld+json">{JSON.stringify(data)}</script>)}
     <Link to="/tarifler" className="back"><ArrowLeft size={18} aria-hidden="true" />Tarif defteri</Link>
     <div className="split top">
       <figure className="dishPhoto min-w-0">
-        <SiteImage variant="detail" loading="eager" className="dish" src={recipe.gorsel_url || ''} width="508" height="620" sizes="(min-width: 1024px) 45vw, 90vw" alt={recipe.ad} />
+        <SiteImage variant="detail" loading="eager" {...{ fetchpriority: 'high' }} className="dish" src={recipe.gorsel_url || ''} width="508" height="620" sizes={recipeDetailSizes} alt={recipe.ad} />
         {recipe.gorsel_atif && <figcaption>Fotoğraf: {recipe.gorsel_atif_url ? <a href={recipe.gorsel_atif_url} target="_blank" rel="noopener noreferrer nofollow">{recipe.gorsel_atif}</a> : recipe.gorsel_atif}</figcaption>}
       </figure>
       <div className="info">

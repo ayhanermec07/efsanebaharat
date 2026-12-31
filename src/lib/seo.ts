@@ -115,6 +115,12 @@ export function legalDescription(title: string) {
   return `${SITE_NAME} ${title.toLocaleLowerCase('tr-TR')}: alışveriş, teslimat, iade ve kişisel verilerle ilgili bilgiler.`
 }
 
+// Aktif kampanya yokken boş sayfa dizine girmez; adres değişince SeoManager etiketi yeniler.
+export function setPageIndexable(indexable: boolean) {
+  const robots = document.head.querySelector<HTMLMetaElement>('meta[name="robots"]')
+  if (robots) robots.content = indexable ? 'index,follow' : 'noindex,follow'
+}
+
 export function markMissingPage() {
   const robots = document.head.querySelector<HTMLMetaElement>('meta[name="robots"]')
   if (robots) robots.content = 'noindex,follow'

@@ -71,9 +71,12 @@ test('oturum fiyatı herkese açık teklif olarak işaretlenmez', async () => {
 })
 
 test('atanmış kategori ve marka normal olarak yüklenir', async () => {
-  const { state, calls } = await loadProduct({ id: 'product', kategori_id: 'category', marka_id: 'brand' })
+  const kategoriler = { id: 'category' }, markalar = { id: 'brand' }
+  const { state, calls } = await loadProduct({ id: 'product', kategori_id: 'category', marka_id: 'brand', kategoriler, markalar })
   assert.equal(state.loadState, 'ready')
-  assert.ok(calls.includes('kategoriler') && calls.includes('markalar'))
+  assert.deepEqual([state.product.kategoriler, state.product.markalar], [kategoriler, markalar])
+  assert.equal(calls.filter(name => name === 'urunler').length, 1, 'kategori ve marka ürünle aynı istekte gelir')
+  assert.ok(!calls.includes('kategoriler') && !calls.includes('markalar'))
 })
 
 test('sıfır, eksik ve sonsuz fiyatlı varyant ürün detayından seçilemez',async()=>{

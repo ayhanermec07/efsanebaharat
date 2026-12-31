@@ -9,6 +9,7 @@ import { formatPrice } from '../lib/currency'
 import { publicSupabase, supabase } from '../lib/supabase'
 import { akilliBirimGoster } from '../utils/birimDonusturucu'
 import { getImageUrl } from '../utils/imageUtils'
+import { productDetailSizes } from '../utils/media'
 import { kademeliIskontoUygula } from '../utils/iskonto'
 import { Empty, Flower, Motif, SectionTitle } from '../components/Motif'
 import ProductArt from '../components/ProductArt'
@@ -103,11 +104,15 @@ export default function UrunDetay() {
       setLoading(false)
       return
     }
-    const { data, error } = await supabase
-      .from('urunler')
-      .select(PRODUCT_PUBLIC_COLUMNS)
-      .eq('id', id)
-      .maybeSingle()
+    const priceClient = user ? supabase : publicSupabase
+    // Hepsi aynı anda istenir; ürünü bekleyip sonra sormak yavaş bağlantıda sayfayı geciktiriyordu.
+    const [{ data: satir, error }, ...results] = await Promise.all([
+      supabase.from('urunler').select(`${PRODUCT_PUBLIC_COLUMNS}, kategoriler(*), markalar(*)`).eq('id', id).maybeSingle(),
+      supabase.from('urun_gorselleri').select('*').eq('urun_id', id).order('sira_no'),
+      supabase.from('urun_stoklari').select(STOREFRONT_STOCK_COLUMNS).eq('urun_id', id).eq('aktif_durum', true),
+      loadViewerPrices(priceClient, [id]).then((rows) => ({ data: rows, error: null }), (error) => ({ data: null, error })),
+    ])
+    const data = satir as any
 
     if (requestId !== requestSequence.current) return
     if (error) {
@@ -123,17 +128,8 @@ export default function UrunDetay() {
 
     const musteriTipi = musteriData?.musteri_tipi || 'musteri'
 
-    const priceClient = user ? supabase : publicSupabase
-    const results = await Promise.all([
-      supabase.from('urun_gorselleri').select('*').eq('urun_id', data.id).order('sira_no'),
-      supabase.from('urun_stoklari').select(STOREFRONT_STOCK_COLUMNS).eq('urun_id', data.id).eq('aktif_durum', true),
-      loadViewerPrices(priceClient, [data.id]).then((rows) => ({ data: rows, error: null }), (error) => ({ data: null, error })),
-      data.kategori_id ? supabase.from('kategoriler').select('*').eq('id', data.kategori_id).maybeSingle() : Promise.resolve({ data: null, error: null }),
-      data.marka_id ? supabase.from('markalar').select('*').eq('id', data.marka_id).maybeSingle() : Promise.resolve({ data: null, error: null })
-    ])
-    if (requestId !== requestSequence.current) return
-    const [{ data: gorseller, error: gorsellerError }, { data: stokSatirlari, error: stoklarError }, { data: fiyatlar, error: fiyatError }, { data: kategori, error: kategoriError }, { data: marka, error: markaError }] = results
-    if (gorsellerError || stoklarError || fiyatError || kategoriError || markaError) {
+    const [{ data: gorseller, error: gorsellerError }, { data: stokSatirlari, error: stoklarError }, { data: fiyatlar, error: fiyatError }] = results
+    if (gorsellerError || stoklarError || fiyatError) {
       setLoadState('error')
       setLoading(false)
       return
@@ -153,8 +149,8 @@ export default function UrunDetay() {
       publicOffer: priceClient === publicSupabase,
       urun_gorselleri: gorseller || [],
       urun_stoklari: filtreliStoklar,
-      kategoriler: kategori,
-      markalar: marka
+      kategoriler: data.kategoriler || null,
+      markalar: data.markalar || null
     })
 
     if (filtreliStoklar.length > 0) {
@@ -275,9 +271,10 @@ export default function UrunDetay() {
     }
   }
 
-  if (loading) return <section className="wrap pb-10" role="status" aria-label="Ürün yükleniyor">
-    <div className="crumbs h-5" />
-    <div className="split"><div className="cardSkeleton"><i /></div><div className="cardSkeleton"><b /><b /><b /></div></div>
+  // İskelet gerçek sayfayla aynı yerleşimdedir ve ekranı doldurur; ürün gelince içerik zıplamaz.
+  if (loading) return <section key="yukleniyor" className="wrap min-h-screen pb-10" role="status" aria-label="Ürün yükleniyor">
+    <div className="crumbs min-h-8" />
+    <div className="split top"><div className="cardSkeleton"><i /></div><div className="cardSkeleton"><b /><b /><b /></div></div>
   </section>
 
   if (loadState === 'not-found') return <section className="wrap"><Empty page title="Ürün bulunamadı"><p>Ürün kaldırılmış veya bağlantı geçersiz olabilir.</p><Link className="button" to="/urunler">Ürünlere dön<ArrowRight size={19} aria-hidden="true" /></Link></Empty></section>
@@ -304,7 +301,7 @@ export default function UrunDetay() {
       <div className="split top">
         <div className="gallery min-w-0">
           <ProductArt product={urun} src={gorseller[secilenGorsel]?.gorsel_url} status={status} discount={fiyatGorunur && iskontoInfo?.varMi ? iskontoInfo.oran : 0} eager
-            sizes="(min-width: 1520px) 620px, (min-width: 768px) 42vw, 90vw" onOpen={() => setImageOpen(true)} />
+            sizes={productDetailSizes} onOpen={() => setImageOpen(true)} />
           {gorseller.length > 1 && <div className="thumbs">{gorseller.map((gorsel: any, index: number) => <button key={gorsel.id} type="button" className={index === secilenGorsel ? 'on' : ''}
             aria-label={`${index + 1}. görseli göster`} aria-pressed={index === secilenGorsel} onClick={() => setSecilenGorsel(index)}><SiteImage variant="thumb" src={getImageUrl(gorsel.gorsel_url)} alt="" /></button>)}</div>}
         </div>

@@ -36,6 +36,6 @@ export default function EnCokSatan() {
     {state === 'loading' ? <ShelfSkeleton />
       : state === 'error' ? <Empty title="Ürünler yüklenemedi"><p>Bağlantıyı kontrol edip tekrar deneyin.</p><button type="button" className="button" onClick={() => { void load() }}><RotateCcw size={18} aria-hidden="true" />Tekrar dene</button></Empty>
       : urunler.length === 0 ? <Empty title="Henüz ürün yok"><p>Bu raf için gösterilecek ürün bulunamadı.</p><Link className="button" to="/urunler">Tüm ürünleri gör</Link></Empty>
-      : <Shelf products={urunler} ranked />}
+      : <Shelf eager products={urunler} ranked />}
   </section>
 }

@@ -255,7 +255,7 @@ export default function Urunler({ routeCategory }: { routeCategory?: CatalogCate
       : campaignInvalid ? <Empty title="Kampanya bulunamadı"><p>Bu kampanyanın süresi dolmuş veya hesabınız için geçerli olmayabilir.</p><button type="button" className="button" onClick={() => updateParams({ kampanya: '' })}>Tüm ürünleri göster</button></Empty>
       : visible.length === 0 ? <Empty title="Ürün bulunamadı"><p>Arama veya filtreleri değiştirerek tekrar deneyebilirsiniz.</p>{hasFilters && <button type="button" className="button" onClick={clearFilters}>Filtreleri temizle</button>}</Empty>
       : <>
-        <Shelf products={visible} kampanya={campaignForCards} />
+        <Shelf eager products={visible} kampanya={campaignForCards} />
         {(toplam > PAGE_SIZE || loadMoreError) && <div className="pager text-center">
           <p>{onlyStock ? `Stokta ${visible.length} ürün gösteriliyor` : `${urunler.length} / ${toplam} ürün gösteriliyor`}</p>
           <div className="bar" aria-hidden="true"><i style={{ width: `${Math.min(100, urunler.length / Math.max(toplam, 1) * 100)}%` }} /></div>

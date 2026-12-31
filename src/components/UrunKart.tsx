@@ -19,6 +19,7 @@ interface UrunKartProps {
   urun: any
   imageSizes?: string
   rank?: number
+  eager?: boolean
   kampanya?: {
     indirim_tipi: 'yuzde' | 'tutar'
     indirim_degeri: number
@@ -27,7 +28,7 @@ interface UrunKartProps {
 
 const CARD_SIZES = '(min-width: 1500px) 325px, (min-width: 1024px) 21vw, (min-width: 768px) 28vw, 44vw'
 
-export default function UrunKart({ urun, kampanya, imageSizes = CARD_SIZES, rank }: UrunKartProps) {
+export default function UrunKart({ urun, kampanya, imageSizes = CARD_SIZES, rank, eager }: UrunKartProps) {
   const { user, isAdmin, musteriData, grupIskontoOrani, ozelIskontoOrani } = useAuth()
   const { sepeteEkle, miktarGuncelle, sepetItems, bekleyenStoklar } = useSepet()
   const [selection, setSelection] = useState<{ scope: string; id: string } | null>(null)
@@ -85,7 +86,7 @@ export default function UrunKart({ urun, kampanya, imageSizes = CARD_SIZES, rank
   return <article className="product min-w-0" data-product={urun.id}>
     <div className="relative">
       {rank && <span className="rank" aria-label={`${rank}. sırada`}>{rank}</span>}
-      <ProductArt product={urun} src={image} sizes={imageSizes} status={status} discount={showPrice ? price.discount : 0} />
+      <ProductArt eager={eager} product={urun} src={image} sizes={imageSizes} status={status} discount={showPrice ? price.discount : 0} />
     </div>
     <span className="family mt-3">{urun.kategoriler?.kategori_adi || displayName(urun.markalar?.marka_adi || 'Efsane Baharat')}</span>
     <Link to={productPath(urun)}><h3 className="line-clamp-3">{name}</h3></Link>

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import test from 'node:test'
-import { buildRedirectsConf, buildSite, buildSitemapXml, fetchCatalog, productOffers, unitLabel, fetchRecipes } from '../scripts/prerender.mjs'
+import { buildRedirectsConf, buildSite, buildSitemapXml, fetchCatalog, productOffers, unitLabel, fetchBestsellers, fetchCampaigns, fetchRecipes, pagePreloads, similarProducts } from '../scripts/prerender.mjs'
 
 const template = '<!doctype html><html lang="tr"><head><meta charset="UTF-8" />\n<meta name="description" content="eski" />\n<title>Efsane Baharat</title></head><body><div id="root"></div><script type="module" src="/assets/app.js"></script></body></html>'
 const categories = [
@@ -235,4 +235,57 @@ test('Google ürün akışında stok yetersizse ürün stokta yok olarak görün
   const p = { ...products[0], urun_stoklari: [{ id: 's1', fiyat: 150, birim_turu: 'adet', birim_adedi: 1 }] }
   const feed = buildSite({ template, products: [p], categories, brands: [], availability: new Map([['s1', { stok_birimi: 'adet', musait_miktar: 0 }]]) }).files.get('google-urun-akisi.xml')
   assert.ok(feed.includes('<g:id>s1</g:id>') && feed.includes('<g:availability>out_of_stock</g:availability>'))
+})
+
+test('ürün sayfası benzer ürünlere bağlanır ve her ürün bağlantı alır', () => {
+  const list = ['a', 'b', 'c'].map((id) => ({ id, kategori_id: 'k' }))
+  const similar = similarProducts([...list, { id: 'tek', kategori_id: 'x' }, { id: 'yok' }], 1)
+  assert.deepEqual(list.map((p) => similar.get(p.id).map((s) => s.id)), [['b'], ['c'], ['a']])
+  assert.deepEqual([similar.get('tek'), similar.get('yok')], [[], undefined])
+  const { files } = buildSite({ template, products: products.map((p) => ({ ...p, kategori_id: 'c1' })), categories, brands: [] })
+  assert.match(files.get(`urun/kekik-${P2}/index.html`), /Benzer ürünler<\/h2><ul><li><a href="\/urun\/civan-percemi/)
+  assert.doesNotMatch(page(`urun/kekik-${P2}/index.html`), /Benzer ürünler/)
+})
+
+test('çok satanlar hazır sayfada listelenir; kampanya yokken sayfa dizine girmez', () => {
+  const build = (extra) => buildSite({ template, products, categories, brands: [], ...extra }).files
+  const files = build({ bestsellers: [products[1]], campaigns: [] })
+  assert.ok(files.get('en-cok-satan/index.html').includes(`/urun/kekik-${P2}`))
+  assert.equal(ld(files.get('en-cok-satan/index.html'))[0].numberOfItems, 1)
+  assert.match(files.get('kampanyalar/index.html'), /noindex,follow/)
+  assert.doesNotMatch(files.get('sitemap.xml'), /kampanyalar/)
+  const active = build({ campaigns: [{ id: 'k1', ad: 'Yaz <1>', aciklama: null }] })
+  assert.match(active.get('kampanyalar/index.html'), /index,follow[\s\S]*kampanya=k1">Yaz &lt;1&gt;/)
+  assert.match(active.get('sitemap.xml'), /kampanyalar/)
+  assert.match(build({}).get('sitemap.xml'), /kampanyalar/, 'okunamayan kampanya sayfayı dizinden düşürmez')
+})
+
+test('site haritası yalnız gerçek güncellenme tarihini yazar', () => {
+  const { files } = buildSite({ template, products, categories, brands: [], recipes: [{ ...tarif, updated_at: '2026-12-31T11:25:18Z' }], updatedAt: new Map([[P1, '2026-12-08T01:00:00Z']]) })
+  const entry = (part) => files.get('sitemap.xml').split('\n').find((line) => line.includes(part))
+  assert.match(entry('civan-percemi'), /<lastmod>2026-12-08<\/lastmod>/)
+  assert.match(entry('/tarif/kisir'), /<lastmod>2026-12-31<\/lastmod>/)
+  assert.doesNotMatch(entry(`kekik-${P2}`), /lastmod/)
+})
+
+test('sayfa kodu önden yüklenir, ana görsel uygulamayla aynı dosyadan iner', () => {
+  const manifest = { 'index.html': { file: 'assets/index.js', isEntry: true, imports: ['_ortak'] }, _ortak: { file: 'assets/ortak.js' },
+    'src/pages/UrunDetay.tsx': { file: 'assets/UrunDetay.js', imports: ['_ortak', 'index.html', '_kart'] }, _kart: { file: 'assets/kart.js' } }
+  assert.deepEqual(pagePreloads(manifest, 'UrunDetay').map((l) => l.match(/href="([^"]+)/)[1]), ['/assets/UrunDetay.js', '/assets/kart.js'])
+  assert.deepEqual(pagePreloads({}, 'UrunDetay'), [])
+  const image = 'https://images.efsanebaharat.com/urun-gorselleri/a.jpg'
+  const { files } = buildSite({ template, products: [{ ...products[0], ana_gorsel_url: image }], categories, brands: [], manifest, media: { base: 'https://images.efsanebaharat.com', enabled: true } })
+  const img = files.get(`urun/civan-percemi-cayi-60-gr-${P1}/index.html`).match(/<img [^>]*>/)[0]
+  assert.match(img, /srcset="[^"]*width=960[^"]*960w/)
+  assert.ok(img.includes(`src="${image}"`) && img.includes(' sizes="(min-width: 1520px) 620px'))
+  const html = buildSite({ template, products, categories, brands: [], recipes: [{ ...tarif, ozet: '</script><b>' }] }).files.get('tarif/kisir/index.html')
+  assert.equal(JSON.parse(html.match(/id="tarif-verisi">(.*?)<\/script>/)[1]).ozet, '</script><b>', 'gömülü veri etiketi kapatamaz')
+})
+
+test('çok satanlar ve kampanyalar okunamazsa derleme sürer', async () => {
+  const options = { supabaseUrl: 'https://db.invalid', anonKey: 'k', products, fetchImpl: async () => new Response('', { status: 500 }) }
+  assert.deepEqual(await fetchBestsellers(options), [])
+  assert.equal(await fetchCampaigns(options), null)
+  const rows = await fetchBestsellers({ ...options, fetchImpl: async (url) => Response.json(String(url).includes('rpc/') ? [{ urun_id: P2 }] : String(url).includes('urunler?') ? [{ id: P1 }, { id: P2 }, { id: 'silinmis' }] : []) })
+  assert.deepEqual(rows.map((p) => p.id), [P2, P1])
 })

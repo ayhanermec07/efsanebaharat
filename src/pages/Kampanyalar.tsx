@@ -7,6 +7,7 @@ import Shelf, { ShelfSkeleton } from '../components/Shelf'
 import { useAuth } from '../contexts/AuthContext'
 import { formatPrice } from '../lib/currency'
 import { loadPublicCatalog, type CatalogProduct } from '../lib/catalog'
+import { setPageIndexable } from '../lib/seo'
 import { supabase } from '../lib/supabase'
 
 interface Kampanya {
@@ -92,6 +93,9 @@ export default function Kampanyalar() {
   useEffect(() => {
     loadKampanyalarWithProducts()
   }, [loadKampanyalarWithProducts, viewerKey])
+
+  const empty = !loading && !loadError && kampanyalar.length === 0
+  useEffect(() => { setPageIndexable(!empty) }, [empty])
 
   function formatDate(dateString: string) {
     return new Date(dateString).toLocaleDateString('tr-TR', {

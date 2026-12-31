@@ -5,7 +5,14 @@ export const imageSizes: Record<ImageVariant, string> = {
   detail: '(min-width: 1024px) 50vw, 100vw', hero: '(min-width: 768px) 50vw, 100vw',
 }
 
+// Ön-üretim (scripts/prerender.mjs) ana görseli aynı ölçüyle önden yükler; iki yer ayrışırsa görsel iki kez iner.
+export const productDetailSizes = '(min-width: 1520px) 620px, (min-width: 768px) 42vw, 90vw'
+export const recipeDetailSizes = '(min-width: 1024px) 45vw, 90vw'
+
 export function imageSources(src: string, variant: ImageVariant, base: string, enabled: boolean): { src: string; srcSet?: string } {
+  // Sitenin kendi tarif görsellerinin telefon boyu kopyası yanında durur (<ad>-720.webp).
+  const recipe = src.match(/^(\/artwork\/tarif-gorsel\/[a-z0-9-]+)\.webp$/)
+  if (recipe) return variant === 'thumb' ? { src: `${recipe[1]}-720.webp` } : { src, srcSet: `${recipe[1]}-720.webp 720w, ${src} 1000w` }
   if (!src || !base || !enabled) return { src }
   try {
     const url = new URL(src), origin = new URL(base)

@@ -10,7 +10,7 @@ import type { ThemeKey } from '../lib/category-artwork'
  */
 export function Motif({ name, className = '', eager = false, style }: { name: MotifName; className?: string; eager?: boolean; style?: CSSProperties }) {
   const [width, height] = MOTIF_SIZES[name]
-  return <img src={`/artwork/motif/${name}.webp`} width={width} height={height} alt="" aria-hidden="true" decoding="async"
+  return <img src={`/artwork/motif/${name}.webp`} width={width} height={height} alt="" aria-hidden="true" decoding="async" {...{ fetchpriority: 'low' }}
     loading={eager ? 'eager' : 'lazy'} data-motif={name} className={`motif ${className}`}
     style={{ '--r': Math.sqrt(width / height).toFixed(4), ...style } as CSSProperties} />
 }
