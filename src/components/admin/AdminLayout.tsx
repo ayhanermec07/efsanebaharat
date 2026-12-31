@@ -26,6 +26,7 @@ import {
   Boxes,
   AlertTriangle,
   BookOpen,
+  GalleryHorizontal,
   Menu,
   Wallet,
   X
@@ -114,6 +115,7 @@ export default function AdminLayout() {
       { path: '/admin/asorti-stok', icon: Boxes, label: 'Asorti Stok' },
       { path: '/admin/stok-azalan', icon: AlertTriangle, label: 'Azalan Stok' },
       { path: '/admin/kampanyalar', icon: Megaphone, label: 'Kampanyalar' },
+      { path: '/admin/vitrin', icon: GalleryHorizontal, label: 'Ana Sayfa Banner' },
       { path: '/admin/tarifler', icon: BookOpen, label: 'Tarifler' }
     ] },
     { label: 'Sipariş', items: [

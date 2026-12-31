@@ -33,6 +33,9 @@ const roles = new WeakMap<Page, string>()
 /** Bakiye yetkisi verilen sayfalarda müşterinin yatırdığı tutar. */
 const balances = new WeakMap<Page, number>()
 const sent = new WeakMap<Page, Array<{ name: string; body: Record<string, unknown> }>>()
+/** Yönetimden kaydedilen ana sayfa banner'ları ve satıştan kalkan ürünler. */
+const vitrins = new WeakMap<Page, any[]>()
+const offSale = new WeakMap<Page, string[]>()
 type Cart = Array<{ id: string; stok_varyant_id: string; miktar: number }>
 
 test.beforeEach(async ({ page }) => {
@@ -108,7 +111,11 @@ test.beforeEach(async ({ page }) => {
       const tagged = url.searchParams.get('malzemeler')?.match(/[0-9a-f-]{36}/)?.[0]
       return filter(recipes.filter(row => !tagged || row.malzemeler.some(item => item.urunler.includes(tagged))))
     }
-    if (path.endsWith('/urunler')) return filter(products)
+    if (path.endsWith('/site_settings')) {
+      if (request.method() !== 'GET') { const body = request.postDataJSON(); sent.get(page)!.push({ name: 'site_settings', body }); vitrins.set(page, body.setting_value); return json(null) }
+      return filter(vitrins.has(page) ? [{ setting_key: 'vitrin', setting_value: vitrins.get(page) }] : [])
+    }
+    if (path.endsWith('/urunler')) return filter(products.map(product => ({ ...product, aktif_durum: !offSale.get(page)?.includes(product.id) })))
     if (path.endsWith('/urun_stoklari')) return filter(stocks)
     if (path.endsWith('/urun_gorselleri')) return filter(products.flatMap(product => product.urun_gorselleri))
     if (path.endsWith('/kategoriler')) return filter(categories)
@@ -174,6 +181,8 @@ for (let part = 0; part < 3; part++) test(`açık sayfaların ölçek ve yerleş
   for (const [path, title] of PUBLIC.filter((_, i) => i % 3 === part)) {
     await page.goto(path)
     await expect(page.locator('main h1').first()).toHaveText(title)
+    // Başlık ürünlerden önce gelir; ölçüm içerik yüklenince yapılır.
+    await page.waitForLoadState('networkidle')
     await audit(page)
   }
   expect(errors.get(page)).toEqual([])
@@ -538,5 +547,56 @@ test('yönetici tarifi düzenler, ürün etiketini değiştirir ve ölçüsüz t
   page.once('dialog', dialog => { void dialog.accept() })
   await page.getByRole('button', { name: 'Taslak tarif sil' }).click()
   await expect.poll(() => call('DELETE tarifler')).toBeTruthy()
+  expect(errors.get(page)).toEqual([])
+})
+
+test('yönetici ana sayfa banner\'ına ürün ekler, sıralar ve gizler', async ({ page }, testInfo) => {
+  await signIn(page, 'admin')
+  await page.goto('/admin/vitrin')
+  const rows = page.locator('main li')
+  await expect(rows).toHaveCount(3)
+  await audit(page)
+  await page.screenshot({ path: testInfo.outputPath('liste.png'), fullPage: true })
+  await page.getByRole('button', { name: 'Yeni banner' }).click()
+  await page.getByRole('button', { name: 'Kaydet ve yayınla' }).click()
+  await expect(page.getByRole('alert')).toContainText('Bir ürün seçin')
+  expect(sent.get(page)!.some(call => call.name === 'site_settings')).toBe(false)
+  await page.getByRole('searchbox', { name: 'Ürün ara' }).fill('sumak')
+  await page.getByRole('button', { name: 'Sumak', exact: true }).click()
+  await expect(page.getByLabel('Başlık, ikinci satır')).toHaveValue('Sumak')
+  await expect(page.getByRole('alert')).toHaveCount(0)
+  await page.getByLabel(/Fotoğrafın büyüklüğü/).fill('130')
+  await page.getByLabel('Başlık, ilk satır').fill('Salatanın en ekşi')
+  await page.getByLabel('Düğme nereye gitsin').selectOption({ label: 'Baharatlar' })
+  await audit(page)
+  await page.screenshot({ path: testInfo.outputPath('duzenle.png'), fullPage: true })
+  await page.getByRole('button', { name: 'Kaydet ve yayınla' }).click()
+  await expect(rows).toHaveCount(4)
+  await page.getByRole('button', { name: 'Sumak yukarı taşı' }).click()
+  await expect(rows.nth(2)).toContainText('Sumak')
+  for (const name of ['Pul Biber', 'Zerdeçal']) {
+    await page.getByRole('button', { name: `${name} gizle` }).click()
+    await expect(page.getByRole('button', { name: `${name} göster` })).toBeVisible()
+  }
+  await page.reload()
+  await expect(rows.nth(2)).toContainText('Sumak')
+
+  await page.goto('/')
+  const hero = page.getByRole('region', { name: 'Vitrin' })
+  await expect(hero.getByRole('heading', { level: 2 })).toHaveText('Salatanın en ekşiSumak')
+  await expect(hero.getByRole('link', { name: 'Ürünü incele' })).toHaveAttribute('href', '/kategori/baharatlar')
+  await expect(hero.getByRole('link', { name: 'Sumak', exact: true })).toHaveAttribute('href', `/urun/sumak-${id(55)}`)
+  expect(await hero.locator('picture img').evaluate(image => getComputedStyle(image).scale)).toBe('1.3')
+  await audit(page)
+  await hero.screenshot({ path: testInfo.outputPath('ana-sayfa.png') })
+  await hero.getByRole('button', { name: /sonraki/i }).click()
+  await expect(hero.getByRole('link', { name: 'Gonca Gül' })).toBeVisible()
+
+  offSale.set(page, [id(55)])
+  await page.reload()
+  await expect(hero.getByRole('link', { name: 'Gonca Gül' })).toBeVisible()
+  await expect(hero.getByRole('button', { name: /sonraki/i })).toHaveCount(0)
+  await page.goto('/admin/vitrin')
+  await expect(rows.nth(2)).toContainText('Ürün satışta değil')
   expect(errors.get(page)).toEqual([])
 })

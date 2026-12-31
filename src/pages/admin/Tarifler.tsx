@@ -3,28 +3,16 @@ import { ArrowDown, ArrowLeft, ArrowUp, Edit, ExternalLink, Plus, Save, Star, Tr
 import toast from 'react-hot-toast'
 import { ImageUpload } from '../../components/ImageUpload'
 import { SiteImage } from '../../components/SiteImage'
+import { loadAdminProducts, type AdminProduct as Product } from '../../lib/admin-product-list'
 import { emptyRecipe, recipePayload, recipeProblems, type RecipeForm } from '../../lib/admin-recipe'
 import { durationText, RECIPE_CATEGORIES, type Recipe, type RecipeIngredient } from '../../lib/recipe'
 import { displayName, slugify } from '../../lib/seo-paths.mjs'
 import { supabase } from '../../lib/supabase'
 
-type Product = { id: string; urun_adi: string; aktif_durum: boolean; marka: string }
 const field = 'min-h-11 w-full min-w-0 rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm'
 const small = 'inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-lg border border-gray-300 bg-white disabled:opacity-40'
 const box = 'min-w-0 rounded-lg bg-white p-4 shadow-sm sm:p-5'
 const lower = (text: string) => text.toLocaleLowerCase('tr')
-
-// Bütün ürünler bir kez okunur; Türkçe büyük/küçük harf araması tarayıcıda yapılır.
-async function loadProducts(): Promise<Product[]> {
-  const rows: any[] = []
-  for (let from = 0; ; from += 500) {
-    const { data, error } = await supabase.from('urunler').select('id, urun_adi, aktif_durum, markalar(marka_adi)').order('urun_adi').order('id').range(from, from + 499)
-    if (error) throw error
-    rows.push(...(data || []))
-    if (!data || data.length < 500) break
-  }
-  return rows.map(row => ({ id: row.id, urun_adi: row.urun_adi, aktif_durum: row.aktif_durum, marka: row.markalar?.marka_adi || '' }))
-}
 
 export default function Tarifler() {
   const [recipes, setRecipes] = useState<Recipe[]>([])
@@ -36,7 +24,7 @@ export default function Tarifler() {
 
   const load = useCallback(async () => {
     try {
-      const [{ data, error }, list] = await Promise.all([supabase.from('tarifler').select('*').order('sira').order('ad'), loadProducts()])
+      const [{ data, error }, list] = await Promise.all([supabase.from('tarifler').select('*').order('sira').order('ad'), loadAdminProducts()])
       if (error) throw error
       setRecipes((data || []) as Recipe[])
       setProducts(list)

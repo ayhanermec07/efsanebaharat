@@ -2,6 +2,7 @@
 import React, { createContext, useContext, useEffect, useState } from 'react'
 import { publicSupabase, supabase } from '../lib/supabase'
 import { colorForWhiteText, defaultTheme, normalizeTheme, THEME_DESIGN, type ThemeSettings } from '../lib/theme'
+import { DEFAULT_VITRIN, readVitrin, type VitrinSlide } from '../lib/vitrin'
 
 interface LogoSettings {
     url: string | null
@@ -21,9 +22,11 @@ interface ThemeContextType {
     theme: ThemeSettings
     logo: LogoSettings
     siteInfo: SiteInfoSettings
+    vitrin: VitrinSlide[]
     updateTheme: (settings: ThemeSettings) => Promise<void>
     updateLogo: (settings: LogoSettings) => Promise<void>
     updateSiteInfo: (settings: SiteInfoSettings) => Promise<void>
+    updateVitrin: (slides: VitrinSlide[]) => Promise<void>
     loading: boolean
 }
 
@@ -82,6 +85,7 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
     const [theme, setTheme] = useState<ThemeSettings>(defaultTheme)
     const [logo, setLogo] = useState<LogoSettings>(defaultLogo)
     const [siteInfo, setSiteInfo] = useState<SiteInfoSettings>(defaultSiteInfo)
+    const [vitrin, setVitrin] = useState<VitrinSlide[]>(DEFAULT_VITRIN)
     const [loading, setLoading] = useState(true)
 
     useEffect(() => {
@@ -120,6 +124,9 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
                 if (themeSetting) setTheme(normalizeTheme(themeSetting.setting_value))
                 if (logoSetting) setLogo(normalizeLogo(logoSetting.setting_value))
                 if (siteInfoSetting) setSiteInfo(normalizeSiteInfo(siteInfoSetting.setting_value))
+
+                const savedVitrin = readVitrin(data.find(s => s.setting_key === 'vitrin')?.setting_value)
+                if (savedVitrin.length) setVitrin(savedVitrin)
             }
         } catch (err) {
             console.error('Beklenmeyen hata:', err)
@@ -182,8 +189,26 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
         setSiteInfo(normalizedSettings)
     }
 
+    const updateVitrin = async (slides: VitrinSlide[]) => {
+        const normalizedSlides = readVitrin(slides)
+        const { error } = await supabase
+            .from('site_settings')
+            .upsert({
+                setting_key: 'vitrin',
+                setting_value: normalizedSlides,
+                updated_at: new Date().toISOString()
+            }, { onConflict: 'setting_key' })
+
+        if (error) {
+            console.error('Ana sayfa banner\'ı güncellenemedi:', error)
+            throw error
+        }
+
+        setVitrin(normalizedSlides)
+    }
+
     return (
-        <ThemeContext.Provider value={{ theme, logo, siteInfo, updateTheme, updateLogo, updateSiteInfo, loading }}>
+        <ThemeContext.Provider value={{ theme, logo, siteInfo, vitrin, updateTheme, updateLogo, updateSiteInfo, updateVitrin, loading }}>
             {children}
         </ThemeContext.Provider>
     )

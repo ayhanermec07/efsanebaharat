@@ -11,6 +11,7 @@ import { loadRecipes } from '../lib/recipes'
 import Shelf, { ShelfSkeleton } from '../components/Shelf'
 import { SiteImage } from '../components/SiteImage'
 import { useAuth } from '../contexts/AuthContext'
+import { useTheme } from '../contexts/ThemeContext'
 import { loadPublicCatalog, type CatalogBrand, type CatalogProduct } from '../lib/catalog'
 import { buildCategoryTree } from '../lib/category-hierarchy'
 import { formatPrice } from '../lib/currency'
@@ -20,6 +21,7 @@ import { freeShippingLabel, useShippingInfo } from '../lib/shipping'
 import { loadBestsellers } from '../lib/storefront-products'
 import { publicSupabase } from '../lib/supabase'
 import { useCategories } from '../lib/use-categories'
+import { visibleSlides } from '../lib/vitrin'
 import { getImageUrl } from '../utils/imageUtils'
 
 const SHELF = 4
@@ -94,7 +96,7 @@ export default function AnaSayfa() {
   }, [])
 
   return <>
-    <HomeHero />
+    <Vitrin />
     <CategoryRibbon />
     <Promises />
     <section className="wrap blockSpace" aria-labelledby="one-cikanlar">
@@ -120,6 +122,23 @@ export default function AnaSayfa() {
     </section>}
     <CanliDestekWidget />
   </>
+}
+
+// Banner'daki ürün satıştan kalkınca (stoğu bitince) kendiliğinden gizlenir, dönünce yine görünür.
+function Vitrin() {
+  const { vitrin, loading } = useTheme()
+  const [onSale, setOnSale] = useState<string[] | null>(null)
+  useEffect(() => {
+    const ids = [...new Set(vitrin.flatMap(slide => slide.urunId ?? []))]
+    if (!ids.length) return
+    let active = true
+    void publicSupabase.from('urunler').select('id').in('id', ids).eq('aktif_durum', true).then(({ data, error }) => {
+      if (error) console.error('Banner ürünleri denetlenemedi:', error)
+      else if (active) setOnSale(data.map(row => row.id))
+    })
+    return () => { active = false }
+  }, [vitrin])
+  return <HomeHero slides={visibleSlides(vitrin, onSale)} pending={loading} />
 }
 
 function CategoryRibbon() {
