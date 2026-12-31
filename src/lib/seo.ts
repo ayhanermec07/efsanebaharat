@@ -7,7 +7,7 @@ export const STORE_HEADING = 'Baharat, bitki çayı ve aktar ürünleri'
 export function storefrontStructuredData(path: string, origin: string, business: { address: string; phoneHref: string }) {
   const store = {
     '@context': 'https://schema.org', '@type': 'WholesaleStore', '@id': `${origin}/#store`,
-    name: SITE_NAME, url: `${origin}/`, logo: `${origin}/icon-512.png`,
+    name: SITE_NAME, url: `${origin}/`, logo: `${origin}/icon-512.png?v=2`,
     telephone: business.phoneHref.replace(/^tel:/, ''), areaServed: 'TR',
     address: { '@type': 'PostalAddress', streetAddress: business.address, addressCountry: 'TR' },
   }

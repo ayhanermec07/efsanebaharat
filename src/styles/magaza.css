@@ -571,6 +571,7 @@ h2.sub{font-size:28px;margin:14px 0 0}
 .siteDialog h2{font-size:34px}
 .siteHeader .brand img{height:auto;max-height:60px;object-fit:contain}
 @media(min-width:768px){.siteHeader .brand img{max-height:78px}}
+@media(min-width:1024px) and (max-width:1439px){.siteHeader .brand{max-width:240px}}
 .tools b{pointer-events:none}
 .catCell{min-width:0}
 .catCell .row{min-height:48px;font-weight:600}

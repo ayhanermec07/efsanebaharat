@@ -28,8 +28,8 @@ interface ThemeContextType {
 }
 
 const defaultLogo: LogoSettings = {
-    url: '/logos/efsane-baharat.svg?v=2',
-    width: 240,
+    url: '/logos/efsane-baharat.svg?v=3',
+    width: 280,
 }
 
 const defaultSiteInfo: SiteInfoSettings = {
@@ -49,7 +49,7 @@ const normalizeLogo = (value: unknown): LogoSettings => {
 
     return {
         url: typeof setting.url === 'string' && setting.url.length > 0 ? setting.url : defaultLogo.url,
-        width: Number.isFinite(requestedWidth) ? Math.min(240, Math.max(50, requestedWidth)) : defaultLogo.width,
+        width: Number.isFinite(requestedWidth) ? Math.min(300, Math.max(50, requestedWidth)) : defaultLogo.width,
     }
 }
 

@@ -115,8 +115,8 @@ export function renderPage(template, { title, description, canonical, robots = '
     `<meta property="og:title" content="${esc(title)}" data-prerender />`,
     `<meta property="og:description" content="${esc(description)}" data-prerender />`,
     canonical ? `<meta property="og:url" content="${esc(canonical)}" data-prerender />` : '',
-    image ? `<meta property="og:image" content="${esc(image)}" data-prerender />` : '',
-    `<meta name="twitter:card" content="${image ? 'summary_large_image' : 'summary'}" data-prerender />`,
+    `<meta property="og:image" content="${esc(image || `${SITE}/logos/efsane-baharat-paylasim.png`)}" data-prerender />`,
+    `<meta name="twitter:card" content="summary_large_image" data-prerender />`,
     ...ld.map(jsonLd),
   ].filter(Boolean).join('\n  ')
   return template
