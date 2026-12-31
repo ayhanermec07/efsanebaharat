@@ -21,6 +21,8 @@ import { SiteImage } from './SiteImage'
 
 type Panel = '' | 'Menü' | 'Ara' | 'Kategoriler' | 'Hesabım'
 
+const PANEL_ID = 'ust-menu-paneli'
+
 export default function Header() {
   const { user, isAdmin, musteriData, signOut } = useAuth()
   const { logo, siteInfo } = useTheme()
@@ -44,12 +46,34 @@ export default function Header() {
     const element = dialog.current
     if (!element) return
     if (panel) {
-      if (!element.open) element.showModal()
-      // showModal odağı ilk düğmeye verir; arama penceresinde yazı kutusu beklenir.
+      // Açılır menü sayfayı kilitlemez; bu yüzden showModal değil show kullanılır.
+      if (!element.open) element.show()
       element.querySelector<HTMLInputElement>('input[type="search"]')?.focus()
       element.scrollTop = 0
     } else if (element.open) element.close()
   }, [panel])
+  const isOpen = panel !== ''
+  useEffect(() => {
+    if (!isOpen) return
+    // Açma düğmeleri hariç: onlar menüyü kendileri kapatır veya değiştirir.
+    const outside = (event: Event) => {
+      if (event.target instanceof Element && !event.target.closest(`#${PANEL_ID}, [aria-controls="${PANEL_ID}"]`)) setPanel('')
+    }
+    const escape = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return
+      // Ekranda gizli olan düğme odak almaz; görünen düğmeye döner.
+      document.querySelectorAll<HTMLElement>(`[aria-controls="${PANEL_ID}"][aria-expanded="true"]`).forEach(button => button.focus())
+      setPanel('')
+    }
+    document.addEventListener('pointerdown', outside)
+    document.addEventListener('focusin', outside)
+    document.addEventListener('keydown', escape)
+    return () => {
+      document.removeEventListener('pointerdown', outside)
+      document.removeEventListener('focusin', outside)
+      document.removeEventListener('keydown', escape)
+    }
+  }, [isOpen])
 
   const customer = musteriData?.musteri_tipi
   const admin = isAdmin || customer === 'admin'
@@ -63,19 +87,20 @@ export default function Header() {
   ] : []
   const href = (id: string) => paths.get(id) ?? `/urunler?kategori=${id}`
   const close = () => setPanel('')
+  const opener = (name: Panel) => ({ 'aria-haspopup': 'dialog' as const, 'aria-expanded': panel === name, 'aria-controls': PANEL_ID, onClick: () => setPanel(current => current === name ? '' : name) })
   const retryButton = <button type="button" onClick={retry} className="link min-h-11">Kategoriler yüklenemedi. Tekrar dene</button>
 
   return <header className="siteHeader">
     <div className="wrap flex items-center justify-between">
       <div className="flex lg:hidden">
-        <IconButton label="Menüyü aç" onClick={() => setPanel('Menü')}><Menu /></IconButton>
-        <IconButton label="Ürün ara" onClick={() => setPanel('Ara')}><Search /></IconButton>
+        <IconButton label="Menüyü aç" {...opener('Menü')}>{panel === 'Menü' ? <X /> : <Menu />}</IconButton>
+        <IconButton label="Ürün ara" {...opener('Ara')}>{panel === 'Ara' ? <X /> : <Search />}</IconButton>
       </div>
       <Link to="/" className="brand" style={{ width: logo.width }} aria-label={`${siteInfo.siteName} ana sayfa`}>
         <SiteImage variant="thumb" loading="eager" src={logo.url ?? undefined} alt={siteInfo.siteName} sizes={`${logo.width}px`} />
       </Link>
       <nav className="hidden items-center lg:flex" aria-label="Ana gezinme">
-        <button type="button" className="flex min-h-11 items-center gap-2" aria-haspopup="dialog" onClick={() => setPanel('Kategoriler')}>Kategoriler <ChevronDown size={15} aria-hidden="true" /></button>
+        <button type="button" className="flex min-h-11 items-center gap-2" {...opener('Kategoriler')}>Kategoriler <ChevronDown size={15} aria-hidden="true" /></button>
         {shortcuts.map((category, index) => <Link key={category.id} to={href(category.id)} className={`min-h-11 items-center ${index ? 'hidden xl:flex' : 'flex'}`}><span className="max-w-[9.5rem] truncate">{category.kategori_adi}</span></Link>)}
         {hasCampaigns
           ? <Link to="/kampanyalar" className="deal flex min-h-11 items-center gap-1"><Percent size={15} aria-hidden="true" />Kampanyalar</Link>
@@ -83,40 +108,38 @@ export default function Header() {
       </nav>
       <div className="tools flex items-center">
         <Link to="/tarifler" className="book hidden min-h-11 items-center gap-2 xl:flex"><BookOpen size={19} aria-hidden="true" />Tarif Defteri</Link>
-        <button type="button" className="searchButton hidden min-h-11 items-center gap-2 lg:flex" aria-haspopup="dialog" onClick={() => setPanel('Ara')}><Search size={21} aria-hidden="true" /> Ara</button>
+        <button type="button" className="searchButton hidden min-h-11 items-center gap-2 lg:flex" {...opener('Ara')}><Search size={21} aria-hidden="true" /> Ara</button>
         {user
-          ? <IconButton label="Hesabım" aria-haspopup="dialog" onClick={() => setPanel('Hesabım')}><User /><i className="dot" /></IconButton>
+          ? <IconButton label="Hesabım" {...opener('Hesabım')}><User /><i className="dot" /></IconButton>
           : <Link to="/giris" className="icon" aria-label="Giriş yap" title="Giriş yap"><User /></Link>}
         <Link to="/favoriler" className="icon fav" aria-label={`Favorilerim, ${favorites.length} ürün`} title="Favorilerim"><Heart fill={favorites.length ? 'currentColor' : 'none'} /></Link>
         <Link to="/sepet" className="icon" aria-label={`Sepet, ${cartCount} ürün`} title="Sepet"><ShoppingBag />{cartCount > 0 && <b>{cartCount > 99 ? '99+' : cartCount}</b>}</Link>
       </div>
-    </div>
-    <dialog ref={dialog} onClose={close} onClick={event => { if (event.target === event.currentTarget) close() }} aria-label={panel || 'Pencere'}
-      className={`siteDialog ${panel === 'Kategoriler' ? 'wide' : ''}`}>
-      {panel && <div className="box">
-        <div className="flex items-center justify-between gap-3"><h2>{panel === 'Ara' ? 'Ürün ara' : panel}</h2><IconButton label="Kapat" onClick={close}><X /></IconButton></div>
-        {panel === 'Ara' && <SearchPanel />}
-        {panel === 'Hesabım' && <div className="mt-3">
-          <p className="hint break-words">{user?.email}</p>
-          <AccountRows links={accountLinks} onSignOut={() => { close(); void signOut() }} />
+      <dialog ref={dialog} id={PANEL_ID} onClose={close} aria-label={panel || 'Menü'} className={`headerPanel ${panel === 'Kategoriler' ? 'wide' : panel === 'Hesabım' ? 'account' : ''}`}>
+        {panel && <div className="box">
+          {panel === 'Ara' && <SearchPanel />}
+          {panel === 'Hesabım' && <div>
+            <p className="hint break-words">{user?.email}</p>
+            <AccountRows links={accountLinks} onSignOut={() => { close(); void signOut() }} />
+          </div>}
+          {panel === 'Menü' && <>
+            <div className="quick mb-4 grid grid-cols-2 gap-2">
+              {!user && <Link to="/giris"><User size={19} aria-hidden="true" />Giriş yap</Link>}
+              <Link to="/favoriler"><Heart size={19} aria-hidden="true" />Favorilerim</Link>
+              {hasCampaigns && <Link to="/kampanyalar"><Percent size={19} aria-hidden="true" />Kampanyalar</Link>}
+              <Link to="/en-cok-satan"><TrendingUp size={19} aria-hidden="true" />Çok satanlar</Link>
+              <Link to="/tarifler"><BookOpen size={19} aria-hidden="true" />Tarif Defteri</Link>
+            </div>
+            {user && <><span className="label">Hesabım</span><AccountRows links={accountLinks} onSignOut={() => { close(); void signOut() }} /></>}
+            <span className="label mt-5 block">Kategoriler</span>
+            {failed ? retryButton : <CategoryNavigation nodes={tree} onNavigate={close} paths={paths} />}
+            <Link className="row" to="/urunler">Tüm ürünler<ArrowUpRight aria-hidden="true" /></Link>
+            <Link className="row" to="/bize-ulasin">Bize ulaşın<ArrowUpRight aria-hidden="true" /></Link>
+          </>}
+          {panel === 'Kategoriler' && (failed ? retryButton : <CategoryGrid categories={categories} href={href} />)}
         </div>}
-        {panel === 'Menü' && <>
-          <div className="quick my-4 grid grid-cols-2 gap-2">
-            {!user && <Link to="/giris"><User size={19} aria-hidden="true" />Giriş yap</Link>}
-            <Link to="/favoriler"><Heart size={19} aria-hidden="true" />Favorilerim</Link>
-            {hasCampaigns && <Link to="/kampanyalar"><Percent size={19} aria-hidden="true" />Kampanyalar</Link>}
-            <Link to="/en-cok-satan"><TrendingUp size={19} aria-hidden="true" />Çok satanlar</Link>
-            <Link to="/tarifler"><BookOpen size={19} aria-hidden="true" />Tarif Defteri</Link>
-          </div>
-          {user && <><span className="label">Hesabım</span><AccountRows links={accountLinks} onSignOut={() => { close(); void signOut() }} /></>}
-          <span className="label mt-5 block">Kategoriler</span>
-          {failed ? retryButton : <CategoryNavigation nodes={tree} onNavigate={close} paths={paths} />}
-          <Link className="row" to="/urunler">Tüm ürünler<ArrowUpRight aria-hidden="true" /></Link>
-          <Link className="row" to="/bize-ulasin">Bize ulaşın<ArrowUpRight aria-hidden="true" /></Link>
-        </>}
-        {panel === 'Kategoriler' && (failed ? retryButton : <CategoryGrid categories={categories} href={href} />)}
-      </div>}
-    </dialog>
+      </dialog>
+    </div>
   </header>
 }
 
@@ -136,7 +159,7 @@ function CategoryGrid({ categories, href }: { categories: Parameters<typeof buil
   }, [])
   if (!categories.length) return <p className="py-6" role="status">Kategoriler hazırlanıyor…</p>
   const total = counts ? [...counts.values()].reduce((sum, value) => sum + value, 0) : 0
-  return <div className="catGrid mt-4 grid gap-x-6 sm:grid-cols-2 lg:grid-cols-3">
+  return <div className="catGrid grid gap-x-6 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-5">
     <div className="catCell"><Link className="row" to="/urunler"><Flower size={16} />Tüm ürünler{total > 0 && <span>{total}</span>}</Link></div>
     {buildCategoryTree(categories).map(({ category, children }) => <div key={category.id} className="catCell">
       <Link className="row" to={href(category.id)}><Flower size={16} />{category.kategori_adi}{counts && <span>{branchCount(categories, counts, category.id)}</span>}</Link>

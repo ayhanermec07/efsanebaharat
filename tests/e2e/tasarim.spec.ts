@@ -235,6 +235,18 @@ test('menü, kategori ve vitrin geçişleri klavye ve dokunmayla kullanılır', 
   await page.keyboard.press('Escape')
   await expect(dialog).toBeHidden()
   await expect(opener).toBeFocused()
+  // Pencere değil açılır menü: header'ın hemen altında durur, düğmeye veya dışarıya dokununca kapanır.
+  await opener.click()
+  await expect(opener).toHaveAttribute('aria-expanded', 'true')
+  await dialog.evaluate(el => Promise.all(el.getAnimations().map(item => item.finished)))
+  const header = (await page.getByRole('banner').boundingBox())!, box = (await dialog.boundingBox())!
+  expect(Math.abs(box.y - header.y - header.height)).toBeLessThanOrEqual(2)
+  expect(box.y + box.height).toBeLessThanOrEqual(page.viewportSize()!.height)
+  await opener.click()
+  await expect(dialog).toBeHidden()
+  await opener.click()
+  await page.mouse.click(2, header.y + header.height + 40)
+  await expect(dialog).toBeHidden()
   await opener.click()
   await dialog.getByRole('link', { name: /^Bitki Çayları/ }).click()
   await expect(page).toHaveURL(/\/kategori\/bitki-caylari/)
