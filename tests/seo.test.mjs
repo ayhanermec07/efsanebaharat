@@ -29,7 +29,7 @@ test('açık mağaza rotaları ayrı başlık, açıklama ve temiz canonical ür
 })
 
 test('ürün, kategori ve yasal sayfalar Google\'a açıktır ve kendi canonical adresini taşır', () => {
-  for (const route of ['/urun/kekik-abc', '/kategori/bitki-caylari', '/kvkk', '/teslimat-kargo']) {
+  for (const route of ['/urun/kekik-abc', '/kategori/bitki-caylari', '/kvkk', '/teslimat-kargo', '/tarifler', '/tarif/kisir']) {
     const seo = seoForPath(route, SITE)
     assert.equal(seo.robots, 'index,follow', route)
     assert.equal(seo.canonical, `${SITE}${route}`, route)

@@ -37,6 +37,7 @@ const XmlMusteriSiparis = lazy(() => import('./pages/XmlMusteriSiparis'))
 const XmlSiparislerim = lazy(() => import('./pages/XmlSiparislerim'))
 const AdminKategoriler = lazy(() => import('./pages/admin/Kategoriler'))
 const AdminMarkalar = lazy(() => import('./pages/admin/Markalar'))
+const AdminTarifler = lazy(() => import('./pages/admin/Tarifler'))
 const AdminSiparisler = lazy(() => import('./pages/admin/Siparisler'))
 const AdminKargo = lazy(() => import('./pages/admin/Kargo'))
 const AdminBayiler = lazy(() => import('./pages/admin/Bayiler'))
@@ -109,6 +110,7 @@ function App() {
                 <Route path="urunler" element={<AdminUrunler />} />
                 <Route path="kategoriler" element={<AdminKategoriler />} />
                 <Route path="markalar" element={<AdminMarkalar />} />
+                <Route path="tarifler" element={<AdminTarifler />} />
                 <Route path="siparisler" element={<AdminSiparisler />} />
                 <Route path="kargo" element={<AdminKargo />} />
                 <Route path="bayiler" element={<AdminBayiler />} />

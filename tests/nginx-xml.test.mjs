@@ -26,3 +26,7 @@ test('hesap sayfaları doğrudan açılınca 404 dönmez: uygulamadaki rota ngin
   assert.ok(routes.includes('/bakiyem'))
   for (const route of routes) if (seo.includes(`'${route}': '`) && /^\/(xml-|bakiye|hesab|sepet|favori|sorular|bayi-|odeme-|sifre-|giris|kayit)/.test(route)) assert.match(route, shell, route)
 })
+
+test('yeni yayınlanan tarif gece derlemesinden önce de açılır', () => {
+  assert.match(conf, /location \/tarif\/ \{[^}]*try_files \$uri\/index\.html \/spa\.html =404;/)
+})

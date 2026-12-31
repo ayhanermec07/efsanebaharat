@@ -63,19 +63,7 @@ export const publicPages: Record<string, { title: string; description: string }>
   },
   '/tarifler': {
     title: 'Tarif Defteri: Baharatlı Tarifler | Efsane Baharat',
-    description: 'Pul biberli çılbır, zerdeçallı bademli pilav ve güllü limonata: malzemeleri ve adım adım hazırlanışıyla baharatlı tarifler.'
-  },
-  '/tarif/pul-biberli-cilbir': {
-    title: 'Pul biberli çılbır Tarifi | Efsane Baharat',
-    description: 'Süzme yoğurt, poşe yumurta ve köpürtülmüş tereyağında pul biberle 15 dakikada çılbır tarifi.'
-  },
-  '/tarif/zerdecalli-bademli-pilav': {
-    title: 'Zerdeçallı bademli pilav Tarifi | Efsane Baharat',
-    description: 'Basmati pirinci, zerdeçal ve kavrulmuş file bademle 30 dakikada altın renkli pilav tarifi.'
-  },
-  '/tarif/gullu-limonata': {
-    title: 'Güllü limonata Tarifi | Efsane Baharat',
-    description: 'Demlenmiş gül goncası, taze limon ve naneyle 20 dakikada güllü limonata tarifi.'
+    description: 'Çorbadan tatlıya, kısırdan kış çayına ölçüleri tam baharatlı tarifler. Malzeme listesi, adım adım hazırlanış ve püf noktalarıyla.'
   },
   '/bize-ulasin': {
     title: 'İletişim | Efsane Baharat Antalya',
@@ -154,6 +142,13 @@ export function seoForPath(path: string, origin: string) {
   if (/^\/kategori\/[^/]+$/.test(normalizedPath)) return {
     title: `Kategori | ${SITE_NAME}`,
     description: 'Efsane Baharat kategorisindeki ürünleri inceleyin.',
+    canonical: new URL(normalizedPath, origin).href,
+    robots: 'index,follow'
+  }
+
+  if (/^\/tarif\/[^/]+$/.test(normalizedPath)) return {
+    title: `Tarif | ${SITE_NAME}`,
+    description: 'Ölçüleri ve adım adım hazırlanışıyla Efsane Baharat tarifi.',
     canonical: new URL(normalizedPath, origin).href,
     robots: 'index,follow'
   }

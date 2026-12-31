@@ -16,7 +16,8 @@ import Quantity from '../components/Quantity'
 import Shelf from '../components/Shelf'
 import AccessibleModal from '../components/admin/AccessibleModal'
 import { MOTIF_SIZES, type MotifName } from '../lib/motif-sizes'
-import { recipes } from '../lib/recipes'
+import { loadProductRecipes } from '../lib/recipes'
+import type { RecipeCard } from '../lib/recipe'
 import { useStockStatus } from '../lib/stock-status'
 import { sharedCategories } from '../lib/use-categories'
 import { resolveCategoryTheme } from '../lib/category-artwork'
@@ -173,7 +174,14 @@ export default function UrunDetay() {
 
   const publicStockId: string | undefined = urun?.publicOffer && secilenStok ? secilenStok.id : undefined
   const publicInStock = publicStockId ? status.inStock : undefined
-  const tarif = urun && recipes.find(recipe => recipe.items.some(item => item.product?.names.some(name => name === String(urun.urun_adi).trim().toLocaleUpperCase('tr'))))
+  const [tarifler, setTarifler] = useState<RecipeCard[]>([])
+  const tarifUrunId: string | undefined = urun?.id
+  useEffect(() => {
+    let active = true
+    setTarifler([])
+    if (tarifUrunId) loadProductRecipes(tarifUrunId).then(rows => { if (active) setTarifler(rows) }, () => { /* Tarif bağlantısı isteğe bağlıdır. */ })
+    return () => { active = false }
+  }, [tarifUrunId])
 
   useEffect(() => {
     if (!urun) return
@@ -337,7 +345,7 @@ export default function UrunDetay() {
           {aciklama && <details open><summary>Ürün açıklaması<ChevronDown aria-hidden="true" /></summary><p className="whitespace-pre-line">{aciklama}</p></details>}
           <details open={!aciklama}><summary>Ürün bilgileri<ChevronDown aria-hidden="true" /></summary><dl className="factRows">{kunye.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl></details>
           <details><summary>Teslimat ve iade<ChevronDown aria-hidden="true" /></summary><p>{kargoBilgisi || 'Kargo bedeli sipariş özetinde gösterilir.'} Ayrıntılar: <Link className="link" to="/teslimat-kargo">Teslimat ve kargo</Link>, <Link className="link" to="/iade-iptal-cayma">iade ve iptal</Link>.</p></details>
-          {tarif && <Link className="row" to={`/tarif/${tarif.slug}`}>{tarif.name} tarifi<ArrowUpRight aria-hidden="true" /></Link>}
+          {tarifler.length > 0 && <div className="productRecipes"><h2 className="sub">Bu ürünle yapılan tarifler</h2>{tarifler.map(tarif => <Link key={tarif.slug} className="row" to={`/tarif/${tarif.slug}`}>{tarif.ad}<ArrowUpRight aria-hidden="true" /></Link>)}</div>}
         </div>
       </div>
     </section>

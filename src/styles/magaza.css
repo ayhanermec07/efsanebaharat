@@ -601,7 +601,26 @@ h2.sub{font-size:28px;margin:14px 0 0}
 .legalLinks a{min-height:44px}
 .siteToast{background:#32221d!important;color:#fffef5!important;border-radius:15px!important;padding:8px 16px!important;font-size:14px;max-width:min(94vw,460px)!important}
 .siteToast a{color:#ffda9c;text-decoration:underline;margin-left:10px;white-space:nowrap;display:inline-flex;align-items:center;min-height:36px}
-.ingredients .ours{display:inline-flex;align-items:center;min-height:32px}
+.ingredients .ours{display:inline-flex;align-items:center;min-height:32px;max-width:100%}
+.ingredients .what{min-width:0;max-width:calc(100% - 26px)}
+.ingredients .what b{font-weight:650;color:var(--ink)}
+.ingredients .pick{position:relative;display:inline-flex;align-items:center;min-width:0;max-width:100%}
+.ingredients .pick select{appearance:none;border:0;min-height:44px;border-radius:30px;padding:0 32px 0 13px;font-family:inherit;text-overflow:ellipsis}
+.ingredients .pick .lucide{position:absolute;right:12px;color:var(--red);pointer-events:none}
+.ingredients .soldOut{margin-left:auto;font-size:13px;color:#7d3a2a}
+.info .measure{font-size:13px;color:#7a6457;margin-bottom:6px}
+.recipeTip{display:flex;gap:12px;margin-top:24px;padding:16px 18px;border-radius:12px;background:#f7efd9}
+.recipeTip .lucide{color:var(--gold);margin-top:3px}.recipeTip p{min-width:0}
+.recipeFaq div{padding:14px 0;border-bottom:1px dashed var(--stroke)}
+.recipeFaq dt{font-weight:650}.recipeFaq dd{margin:6px 0 0;color:#694f44;line-height:1.65}
+.dishPhoto{margin:0}.dishPhoto figcaption{margin-top:8px;font-size:12.5px;color:#7a6457;overflow-wrap:anywhere}.dishPhoto figcaption a{text-decoration:underline}
+.recipeGrid{display:grid;gap:34px 24px}.recipePhoto{border-radius:12px;aspect-ratio:1.22;background:#eadfcd}
+@media(min-width:640px){.recipeGrid{grid-template-columns:repeat(3,minmax(0,1fr))}.recipePhoto{aspect-ratio:.92}}
+@media(min-width:1024px){.dishPhoto{position:sticky;top:20px}}
+.recipeFilters{display:grid;gap:14px;margin:24px 0 30px}
+.recipeFilters input{width:100%;max-width:440px;min-height:48px;margin-inline:auto;padding:0 18px;border:1px solid var(--stroke);border-radius:50px;background:#fffdf7;color:inherit}
+.recipeFilters .filters{justify-content:center;gap:8px}.recipeFilters .filters button{min-height:44px}
+.productRecipes .row{display:flex;align-items:center;min-height:50px}
 .ingredients .mini{min-height:44px;white-space:nowrap}
 .dealStrip .motif{--m:170px;right:-10px;top:-14px}
 

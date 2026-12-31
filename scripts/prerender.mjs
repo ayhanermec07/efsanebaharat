@@ -169,6 +169,17 @@ export async function fetchCatalog({ supabaseUrl, anonKey, fetchImpl = fetch }) 
   return { products: unique, categories, brands }
 }
 
+// Yayındaki tarifler. Okunamazsa derleme durur; aksi halde 50 sayfa sessizce Google'dan düşerdi.
+export async function fetchRecipes({ supabaseUrl, anonKey, fetchImpl = fetch }) {
+  const response = await fetchImpl(`${supabaseUrl}/rest/v1/tarifler?select=*&durum=eq.yayinda&order=sira.asc,ad.asc&limit=1000`, {
+    headers: { apikey: anonKey }, signal: AbortSignal.timeout(20000),
+  })
+  if (!response.ok) throw new Error(`tarifler ${response.status}`)
+  const rows = await response.json()
+  if (!Array.isArray(rows)) throw new Error('tarifler beklenen veriyi dönmedi')
+  return rows
+}
+
 async function fetchCommerce({ supabaseUrl, anonKey, fetchImpl = fetch }) {
   try {
     const response = await fetchImpl(`${supabaseUrl}/rest/v1/commerce_configuration?select=documents,shipping_mode,shipping_fee,free_shipping_threshold&id=eq.true`, {
@@ -200,7 +211,7 @@ async function fetchProductSeoRows({ supabaseUrl, anonKey }, ids, route) {
   return rows
 }
 
-export function buildSite({ template, products, categories, brands, availability = new Map(), commerce = {}, legalTexts = commerce.documents || {}, supabaseUrl = '' }) {
+export function buildSite({ template, products, categories, brands, recipes = [], availability = new Map(), commerce = {}, legalTexts = commerce.documents || {}, supabaseUrl = '' }) {
   const seo = loadTs('src/lib/seo.ts')
   const { merchantPolicy, publishedLegalText } = loadTs('src/lib/legal-documents.ts')
   const { businessInfo } = loadTs('src/lib/business-info.ts')
@@ -239,22 +250,30 @@ export function buildSite({ template, products, categories, brands, availability
   }))
   sitemap.push({ loc: `${SITE}/urunler`, priority: '0.9' })
 
-  // Tarif defteri: metin uygulamadaki tariflerle aynı kaynaktan gelir.
-  const { recipes } = loadTs('src/lib/recipes.ts')
+  // Tarif defteri: içerik yönetim panelinden (tarifler tablosu) gelir.
+  const { durationText, ingredientText, recipeDescription, recipeJsonLd, recipeListJsonLd, recipeTitle } = loadTs('src/lib/recipe.ts')
+  const productById = new Map(products.map((p) => [p.id, p]))
+  const recipesByProduct = new Map()
   const recipePage = seo.publicPages['/tarifler']
   files.set('tarifler/index.html', renderPage(template, {
-    title: recipePage.title, description: recipePage.description, canonical: `${SITE}/tarifler`, ld: storefrontLd('/tarifler'),
-    body: `<h1>Tarif defteri</h1><p>${esc(recipePage.description)}</p><ul>${recipes.map(recipe => `<li><a href="/tarif/${recipe.slug}">${esc(recipe.name)}</a></li>`).join('')}</ul>`,
+    title: recipePage.title, description: recipePage.description, canonical: `${SITE}/tarifler`, ld: recipes.length ? [recipeListJsonLd(recipes, SITE)] : [],
+    body: `<h1>Tarif defteri</h1><p>${esc(recipePage.description)}</p><ul>${recipes.map(recipe => `<li><a href="/tarif/${esc(recipe.slug)}">${esc(recipe.ad)}</a>: ${esc(recipe.ozet)}</li>`).join('')}</ul>`,
   }))
   sitemap.push({ loc: `${SITE}/tarifler`, priority: '0.6' })
   for (const recipe of recipes) {
     const route = `/tarif/${recipe.slug}`
-    const page = seo.publicPages[route]
+    const image = absoluteImage(recipe.gorsel_url, supabaseUrl)
+    const tagged = (item) => item.urunler.map((id) => productById.get(id)).filter(Boolean)
+    for (const id of new Set(recipe.malzemeler.flatMap((item) => item.urunler))) recipesByProduct.set(id, [...(recipesByProduct.get(id) || []), recipe])
     files.set(`${route.slice(1)}/index.html`, renderPage(template, {
-      title: page.title, description: page.description, canonical: `${SITE}${route}`, ld: storefrontLd(route),
-      body: `${nav([{ name: 'Ana sayfa', path: '/' }, { name: 'Tarif defteri', path: '/tarifler' }])}<h1>${esc(recipe.name)}</h1><p>${recipe.minutes} dakika · ${recipe.portions} kişilik</p><h2>Malzemeler</h2><ul>${recipe.items.map(item => `<li>${esc(item.text)}</li>`).join('')}</ul><h2>Hazırlanışı</h2><ol>${recipe.steps.map(step => `<li>${esc(step)}</li>`).join('')}</ol>`,
+      title: recipeTitle(recipe), description: recipeDescription(recipe), canonical: `${SITE}${route}`, image, type: 'article', ld: recipeJsonLd({ ...recipe, gorsel_url: image }, SITE),
+      body: `${nav([{ name: 'Ana sayfa', path: '/' }, { name: 'Tarif defteri', path: '/tarifler' }, { name: recipe.ad, path: route }])}<h1>${esc(recipe.ad)}</h1><p>${esc(recipe.ozet)}</p>
+${image ? `<img src="${esc(image)}" alt="${esc(recipe.ad)}" width="480" height="480" style="max-width:100%;height:auto" />` : ''}
+<p>${durationText(recipe.sure_dakika)} · ${recipe.porsiyon} kişilik</p><h2>Malzemeler</h2><ul>${recipe.malzemeler.map(item => `<li>${esc(ingredientText(item))}${tagged(item).map((p, i) => `${i ? ', ' : ' — '}<a href="${esc(paths.product(p))}">${esc(displayName(p.urun_adi))}</a>`).join('')}</li>`).join('')}</ul>
+<h2>Hazırlanışı</h2><ol>${recipe.adimlar.map(step => `<li>${esc(step)}</li>`).join('')}</ol>
+${recipe.puf_noktasi ? `<h2>Püf noktası</h2><p>${esc(recipe.puf_noktasi)}</p>` : ''}${recipe.sorular.length ? `<h2>Sık sorulan sorular</h2>${recipe.sorular.map((q) => `<h3>${esc(q.soru)}</h3><p>${esc(q.cevap)}</p>`).join('')}` : ''}${recipe.gorsel_atif ? `<p>Fotoğraf: ${esc(recipe.gorsel_atif)}</p>` : ''}`,
     }))
-    sitemap.push({ loc: `${SITE}${route}`, priority: '0.5' })
+    sitemap.push({ loc: `${SITE}${route}`, priority: '0.5', image })
   }
 
   // Diğer sabit sayfalar (içerik uygulamada yüklenir)
@@ -322,7 +341,8 @@ export function buildSite({ template, products, categories, brands, availability
 ${brand ? `<p>Marka: ${esc(brand)}</p>` : ''}${category ? `<p>Kategori: <a href="${esc(paths.category(category.id))}">${esc(category.kategori_adi)}</a></p>` : ''}
 ${variants.length ? `<h2>Seçenekler ve fiyatlar</h2><ul>${variants.map((s) => `<li>${esc(unitLabel(s))}: ${esc(money(s.fiyat))}</li>`).join('')}</ul><p>Fiyatlara KDV dahildir. Bayiler toptan fiyatları giriş yaptıktan sonra görür.</p>` : '<p>Bu ürün şu an satışta değil.</p>'}
 ${offers?.availability === 'https://schema.org/OutOfStock' ? '<p>Seçili paket için yeterli stok yok.</p>' : ''}
-${own ? `<h2>Ürün açıklaması</h2><p>${esc(own)}</p>` : ''}`,
+${own ? `<h2>Ürün açıklaması</h2><p>${esc(own)}</p>` : ''}
+${recipesByProduct.has(p.id) ? `<h2>Bu ürünle yapılan tarifler</h2><ul>${recipesByProduct.get(p.id).slice(0, 6).map((r) => `<li><a href="/tarif/${esc(r.slug)}">${esc(r.ad)}</a></li>`).join('')}</ul>` : ''}`,
     }))
     if (pathName !== `/urun/${p.id}`) redirects.push([`/urun/${p.id}`, pathName])
     if (p.id === '1c114f0b-0f74-45cf-9eac-fd3d3066d280') redirects.push(['/product/cubuk-tarcin/', pathName])
@@ -356,7 +376,7 @@ ${own ? `<h2>Ürün açıklaması</h2><p>${esc(own)}</p>` : ''}`,
 
   files.set('sitemap.xml', buildSitemapXml(sitemap))
   files.set('google-urun-akisi.xml', buildGoogleFeed(feedItems))
-  files.set('llms.txt', buildLlmsTxt({ products, categories, roots, paths, businessInfo, seo }))
+  files.set('llms.txt', buildLlmsTxt({ recipes, products, categories, roots, paths, businessInfo, seo }))
   return { files, redirects }
 }
 
@@ -383,7 +403,7 @@ export function buildSitemapXml(entries) {
   return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">\n${body}\n</urlset>\n`
 }
 
-function buildLlmsTxt({ products, categories, roots, paths, businessInfo }) {
+function buildLlmsTxt({ recipes, products, categories, roots, paths, businessInfo }) {
   const lines = [
     '# Efsane Baharat',
     '',
@@ -399,6 +419,7 @@ function buildLlmsTxt({ products, categories, roots, paths, businessInfo }) {
     '## Kategoriler',
     ...roots.map((c) => `- [${c.kategori_adi}](${SITE}${paths.category(c.id)})`),
     '',
+    ...(recipes.length ? ['## Tarifler', `- [Tarif defteri](${SITE}/tarifler)`, ...recipes.map((r) => `- [${r.ad}](${SITE}/tarif/${r.slug}): ${r.ozet}`), ''] : []),
     '## Alışveriş bilgileri',
     `- [Teslimat ve kargo](${SITE}/teslimat-kargo)`,
     `- [İade, iptal ve cayma hakkı](${SITE}/iade-iptal-cayma)`,
@@ -424,10 +445,12 @@ async function main() {
   const anonKey = process.env.VITE_SUPABASE_ANON_KEY || ''
   let catalog = { products: [], categories: [], brands: [] }
   let commerce = {}
+  let recipes = []
   if (supabaseUrl && anonKey) {
     catalog = await fetchCatalog({ supabaseUrl, anonKey })
     if (!catalog.products.length || !catalog.categories.length) throw new Error('[prerender] Üretim kataloğu boş.')
     commerce = await fetchCommerce({ supabaseUrl, anonKey })
+    recipes = await fetchRecipes({ supabaseUrl, anonKey })
   } else {
     console.warn('[prerender] Supabase ayarı yok, yalnız sabit sayfalar yazılıyor.')
   }
@@ -435,7 +458,7 @@ async function main() {
   const availabilityRows = await fetchProductSeoRows(lookup, catalog.products.flatMap(p => publicPackages(p).map(s => s.id)),
     ids => `rpc/stock_availability?p_stok_ids={${ids}}`)
   const availability = new Map(availabilityRows.map(row => [row.stok_id, row]))
-  const { files, redirects } = buildSite({ template, ...catalog, availability, commerce, supabaseUrl })
+  const { files, redirects } = buildSite({ template, ...catalog, recipes, availability, commerce, supabaseUrl })
   for (const [file, content] of files) {
     const target = path.join(dist, file)
     mkdirSync(path.dirname(target), { recursive: true })

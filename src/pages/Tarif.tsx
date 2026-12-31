@@ -1,80 +1,74 @@
 import { useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
-import { ArrowLeft, ArrowRight, Check, Clock, Plus, UsersRound } from 'lucide-react'
+import { ArrowLeft, Clock, Lightbulb, RotateCcw, UsersRound } from 'lucide-react'
+import { Empty } from '../components/Motif'
+import RecipeIngredient from '../components/RecipeIngredient'
+import { SiteImage } from '../components/SiteImage'
 import { useAuth } from '../contexts/AuthContext'
-import { useSepet } from '../contexts/SepetContext'
-import { loadPublicCatalog, type CatalogProduct } from '../lib/catalog'
-import { formatPrice } from '../lib/currency'
-import { canSeePrices } from '../lib/price-visibility'
-import { recipes, type RecipeItem } from '../lib/recipes'
-import { publicPages } from '../lib/seo'
-import { displayName, productPath } from '../lib/seo-paths.mjs'
-import { akilliBirimGoster } from '../utils/birimDonusturucu'
-import { getImageUrl } from '../utils/imageUtils'
-import { kademeliIskontoUygula } from '../utils/iskonto'
+import { durationText, recipeDescription, recipeJsonLd, recipeTitle, type Recipe } from '../lib/recipe'
+import { loadRecipe } from '../lib/recipes'
+import { applyRecipeSeo } from '../lib/recipe-seo'
+import { loadProductsByIds } from '../lib/storefront-products'
 import Bulunamadi from './Bulunamadi'
 
-const same = (a: string, b: string) => a.trim().toLocaleUpperCase('tr') === b.trim().toLocaleUpperCase('tr')
-
 export default function Tarif() {
-  const { slug } = useParams()
-  const recipe = recipes.find(item => item.slug === slug)
-  const wanted = recipe?.items.find(item => item.product)?.product
-  const [product, setProduct] = useState<CatalogProduct | null>(null)
+  const { slug = '' } = useParams()
+  const { user, musteriData } = useAuth()
+  const [recipe, setRecipe] = useState<Recipe | null>(null)
+  const [state, setState] = useState<'loading' | 'ready' | 'missing' | 'error'>('loading')
+  const [attempt, setAttempt] = useState(0)
+  const [products, setProducts] = useState<Map<string, any>>(new Map())
+  const customerType = musteriData?.musteri_tipi
 
   useEffect(() => {
-    setProduct(null)
-    if (!wanted) return
-    const controller = new AbortController()
-    loadPublicCatalog({ q: wanted.query, limit: 48 }, controller.signal).then(page => {
-      if (controller.signal.aborted) return
-      setProduct(wanted.names.map(name => page.urunler.find(item => same(item.urun_adi, name))).find(Boolean) || null)
-    }).catch(() => { /* Ürün bulunamazsa tarif ürün bağı olmadan okunur. */ })
-    return () => controller.abort()
-  }, [wanted])
+    let active = true
+    setState('loading')
+    setRecipe(null)
+    loadRecipe(slug).then(row => { if (active) { setRecipe(row); setState(row ? 'ready' : 'missing') } },
+      error => { console.error('Tarif yüklenemedi:', error); if (active) setState('error') })
+    return () => { active = false }
+  }, [slug, attempt])
 
-  if (!recipe) return <Bulunamadi />
-  const structured = {
-    '@context': 'https://schema.org', '@type': 'Recipe', name: recipe.name, description: publicPages[`/tarif/${recipe.slug}`]?.description,
-    image: new URL(recipe.image, window.location.origin).href, totalTime: `PT${recipe.minutes}M`, recipeYield: `${recipe.portions} kişilik`,
-    recipeIngredient: recipe.items.map(item => item.text), recipeInstructions: recipe.steps.map(text => ({ '@type': 'HowToStep', text })),
-    author: { '@type': 'Organization', name: 'Efsane Baharat' },
-  }
+  useEffect(() => {
+    if (!recipe) return
+    return applyRecipeSeo(recipeTitle(recipe), recipeDescription(recipe), recipe.gorsel_url)
+  }, [recipe])
+
+  useEffect(() => {
+    let active = true
+    setProducts(new Map())
+    const ids = [...new Set((recipe?.malzemeler || []).flatMap(item => item.urunler))]
+    // Ürünler yüklenemezse tarif ürün bağı olmadan okunur.
+    loadProductsByIds(ids, customerType).then(rows => { if (active) setProducts(new Map(rows.map(row => [row.id, row]))) },
+      error => { console.error('Tarif ürünleri yüklenemedi:', error) })
+    return () => { active = false }
+  }, [recipe, customerType, user?.id])
+
+  if (state === 'missing') return <Bulunamadi />
+  if (state === 'error') return <section className="wrap blockSpace"><Empty page title="Tarif yüklenemedi"><p>Bağlantıyı kontrol edip tekrar deneyin.</p><button type="button" className="button" onClick={() => setAttempt(value => value + 1)}><RotateCcw size={18} aria-hidden="true" />Tekrar dene</button></Empty></section>
+  if (!recipe) return <section className="wrap pb-14" role="status" aria-label="Tarif yükleniyor"><div className="split top mt-14 animate-pulse"><div className="dish bg-[#eadfcd]" /><div className="h-64 rounded-xl bg-[#f3e9d6]" /></div></section>
+
   return <section className="wrap pb-14">
-    <script type="application/ld+json">{JSON.stringify(structured)}</script>
+    {recipeJsonLd(recipe, window.location.origin).map(data => <script key={data['@type']} type="application/ld+json">{JSON.stringify(data)}</script>)}
     <Link to="/tarifler" className="back"><ArrowLeft size={18} aria-hidden="true" />Tarif defteri</Link>
     <div className="split top">
-      <img className="dish" src={recipe.image} width="508" height="620" alt={recipe.name} />
+      <figure className="dishPhoto min-w-0">
+        <SiteImage variant="detail" loading="eager" className="dish" src={recipe.gorsel_url || ''} width="508" height="620" sizes="(min-width: 1024px) 45vw, 90vw" alt={recipe.ad} />
+        {recipe.gorsel_atif && <figcaption>Fotoğraf: {recipe.gorsel_atif_url ? <a href={recipe.gorsel_atif_url} target="_blank" rel="noopener noreferrer nofollow">{recipe.gorsel_atif}</a> : recipe.gorsel_atif}</figcaption>}
+      </figure>
       <div className="info">
-        <div className="label flex items-center gap-2"><Clock size={16} aria-hidden="true" />{recipe.minutes} dk <UsersRound size={16} aria-hidden="true" />{recipe.portions} kişilik</div>
-        <h1>{recipe.name}</h1>
+        <div className="label flex flex-wrap items-center gap-2"><Clock size={16} aria-hidden="true" />{durationText(recipe.sure_dakika)} <UsersRound size={16} aria-hidden="true" />{recipe.porsiyon} kişilik</div>
+        <h1>{recipe.ad}</h1>
+        <p>{recipe.ozet}</p>
         <h2 className="sub mb-2 mt-6">Malzemeler</h2>
-        <ul className="ingredients">{recipe.items.map(item => <Ingredient key={item.text} item={item} product={item.product ? product : null} />)}</ul>
+        <p className="measure">1 su bardağı = 200 ml · 1 yemek kaşığı = 15 ml · 1 tatlı kaşığı = 10 ml · 1 çay kaşığı = 5 ml</p>
+        <ul className="ingredients">{recipe.malzemeler.map((item, index) => <RecipeIngredient key={`${index}-${item.ad}`} item={item} products={item.urunler.map(id => products.get(id)).filter(Boolean)} />)}</ul>
         <h2 className="sub mb-3 mt-6">Hazırlanışı</h2>
-        <ol className="steps">{recipe.steps.map((step, index) => <li key={step}><b>{index + 1}</b><span>{step}</span></li>)}</ol>
-        {product && <Link className="button mt-6" to={productPath(product)}>{displayName(product.urun_adi)} ürününü gör <ArrowRight size={19} aria-hidden="true" /></Link>}
+        <ol className="steps">{recipe.adimlar.map((step, index) => <li key={step} id={`adim-${index + 1}`}><b>{index + 1}</b><span>{step}</span></li>)}</ol>
+        {recipe.puf_noktasi && <div className="recipeTip"><Lightbulb size={20} aria-hidden="true" /><p><strong>Püf noktası:</strong> {recipe.puf_noktasi}</p></div>}
+        {recipe.sorular.length > 0 && <><h2 className="sub mt-6">Sık sorulan sorular</h2>
+          <dl className="recipeFaq">{recipe.sorular.map(item => <div key={item.soru}><dt>{item.soru}</dt><dd>{item.cevap}</dd></div>)}</dl></>}
       </div>
     </div>
   </section>
-}
-
-function Ingredient({ item, product }: { item: RecipeItem; product: CatalogProduct | null }) {
-  const { sepeteEkle, bekleyenStoklar } = useSepet()
-  const { user, isAdmin, musteriData, grupIskontoOrani, ozelIskontoOrani } = useAuth()
-  const stock = product?.urun_stoklari.find(row => Number(row.fiyat) > 0)
-  const canBuy = stock && canSeePrices({ isAdmin, musteriTipi: musteriData?.musteri_tipi }) && musteriData?.musteri_tipi !== 'xml_musteri'
-  const tier = stock && user ? kademeliIskontoUygula(Number(stock.fiyat), grupIskontoOrani, ozelIskontoOrani) : null
-  const price = tier?.varMi ? tier.yeniFiyat : Number(stock?.fiyat || 0)
-  const pack = stock && akilliBirimGoster(stock.birim_adedi || 1, stock.birim_adedi_turu || stock.birim_turu)
-  return <li>
-    <Check size={16} aria-hidden="true" /><span>{item.text}</span>
-    {product && <Link to={productPath(product)} className="ours">{displayName(product.urun_adi)}</Link>}
-    {product && canBuy && <button type="button" className="mini" disabled={bekleyenStoklar.has(stock.id)} aria-label={`${displayName(product.urun_adi)} ${pack} sepete ekle`}
-      onClick={() => { void sepeteEkle({
-        stok_varyant_id: stock.id, urun_id: product.id, urun_adi: product.urun_adi, birim_turu: stock.birim_turu,
-        birim_adedi: stock.birim_adedi ?? undefined, birim_adedi_turu: stock.birim_adedi_turu || stock.birim_turu, birim_fiyat: price,
-        miktar: stock.min_siparis_miktari || 1, gorsel_url: getImageUrl(product.urun_gorselleri[0]?.gorsel_url || product.ana_gorsel_url || ''),
-        min_siparis_miktari: stock.min_siparis_miktari ?? undefined,
-      }) }}><Plus size={15} aria-hidden="true" />{pack} · {formatPrice(price)}</button>}
-  </li>
 }

@@ -6,6 +6,8 @@ import CanliDestekWidget from '../components/CanliDestekWidget'
 import HomeHero from '../components/HomeHero'
 import { Flower, Motif, SectionTitle } from '../components/Motif'
 import RecipeGrid from '../components/RecipeGrid'
+import type { RecipeCard } from '../lib/recipe'
+import { loadRecipes } from '../lib/recipes'
 import Shelf, { ShelfSkeleton } from '../components/Shelf'
 import { SiteImage } from '../components/SiteImage'
 import { useAuth } from '../contexts/AuthContext'
@@ -33,6 +35,7 @@ export default function AnaSayfa() {
   const [featured, setFeatured] = useState<CatalogProduct[]>([])
   const [brands, setBrands] = useState<CatalogBrand[]>([])
   const [bestsellers, setBestsellers] = useState<any[]>([])
+  const [recipes, setRecipes] = useState<RecipeCard[]>([])
   const [loading, setLoading] = useState(true)
   const [failed, setFailed] = useState(false)
   const [attempt, setAttempt] = useState(0)
@@ -84,6 +87,12 @@ export default function AnaSayfa() {
   // Aynı ürün iki rafta birden görünmez.
   const ranked = bestsellers.filter(product => !featured.some(item => item.id === product.id)).slice(0, SHELF)
 
+  useEffect(() => {
+    let active = true
+    loadRecipes(3).then(rows => { if (active) setRecipes(rows) }, error => { console.error('Tarifler yüklenemedi:', error) })
+    return () => { active = false }
+  }, [])
+
   return <>
     <HomeHero />
     <CategoryRibbon />
@@ -99,10 +108,10 @@ export default function AnaSayfa() {
       <SectionTitle id="cok-satanlar" to="/en-cok-satan" text="Tümünü gör">Çok satanlar</SectionTitle>
       <Shelf products={ranked} ranked />
     </section>}
-    <section className="sand" aria-labelledby="tarif-defteri"><div className="wrap blockSpace">
+    {recipes.length > 0 && <section className="sand" aria-labelledby="tarif-defteri"><div className="wrap blockSpace">
       <SectionTitle id="tarif-defteri" to="/tarifler" text="Tüm tarifler">Tarif defteri</SectionTitle>
-      <RecipeGrid />
-    </div></section>
+      <RecipeGrid recipes={recipes} />
+    </div></section>}
     {brands.length > 0 && <section className="wrap blockSpace !pb-0" aria-labelledby="markalar">
       <SectionTitle id="markalar">Markalarımız</SectionTitle>
       <div className="brandStrip">{brands.map(brand => <Link key={brand.id} to={`/urunler?marka=${brand.id}`}>

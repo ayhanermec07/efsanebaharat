@@ -82,6 +82,12 @@ server {
         try_files $uri/index.html =404;
     }
 
+    # Panelden yeni yayınlanan tarif, gece derlemesine kadar uygulama kabuğuyla açılır.
+    location /tarif/ {
+        expires -1;
+        try_files $uri/index.html /spa.html =404;
+    }
+
     # Hesap, ödeme ve yönetim sayfaları: uygulama kabuğu (Google'a kapalı).
     location ~ ^/(admin|giris|kayit|sepet|favoriler|hesabim|sorularim|bayi-panel|bayi-dashboard|xml-siparis|xml-siparislerim|bakiyem|odeme-basarili|odeme-basarisiz|sifre-sifirla|sifre-yenile)(/.*)?$ {
         expires -1;

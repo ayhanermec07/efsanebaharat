@@ -25,6 +25,7 @@ import {
   KeyRound,
   Boxes,
   AlertTriangle,
+  BookOpen,
   Menu,
   Wallet,
   X
@@ -112,7 +113,8 @@ export default function AdminLayout() {
       { path: '/admin/markalar', icon: Tag, label: 'Markalar' },
       { path: '/admin/asorti-stok', icon: Boxes, label: 'Asorti Stok' },
       { path: '/admin/stok-azalan', icon: AlertTriangle, label: 'Azalan Stok' },
-      { path: '/admin/kampanyalar', icon: Megaphone, label: 'Kampanyalar' }
+      { path: '/admin/kampanyalar', icon: Megaphone, label: 'Kampanyalar' },
+      { path: '/admin/tarifler', icon: BookOpen, label: 'Tarifler' }
     ] },
     { label: 'Sipariş', items: [
       { path: '/admin/siparisler', icon: ShoppingCart, label: 'Siparişler' },

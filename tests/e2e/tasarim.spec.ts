@@ -21,6 +21,11 @@ const bakiyeTalebi = { id: id(801), talep_no: 'BK1001', musteri_id: id(98), tuta
   onaylanan_tutar: null, hediye_tutar: null, karar_notu: null, karar_tarihi: null, olusturma_tarihi: now }
 const bakiyeHareketi = { id: id(810), sira: 1, musteri_id: id(98), tur: 'elle_yukleme', ana_tutar: 1000, hediye_tutar: 100, ana_sonra: 1000, hediye_sonra: 100, aciklama: 'Elden alındı', geri_alinan_id: null, olusturma_tarihi: now }
 const bakiyeMusterisi = { id: id(98), user_id: id(99), ad: 'Örnek', soyad: 'Müşteri', email: 'ornek@example.test', bayi_unvani: null, musteri_tipi: 'bayi', aktif_durum: true }
+const recipe = { id: id(900), slug: 'gullu-limonata', ad: 'Güllü limonata', kategori: 'İçecek', ozet: '6 gül goncası, 2 limon ve 2 su bardağı suyla 20 dakikada hazırlanır.', sure_dakika: 20, porsiyon: 2,
+  malzemeler: [{ olcu: '6 adet', ad: 'yenilebilir kuru gül goncası', urunler: [id(53)] }, { olcu: '1 tatlı kaşığı', ad: 'üzerine serpmek için çok ince çekilmiş pul biber', urunler: [id(50), id(52), id(55)] }, { olcu: '2 adet', ad: 'limon', urunler: [] }],
+  adimlar: ['6 goncayı 1 su bardağı sıcak suda 5 dakika demleyin.', 'Limon suyunu ekleyin.'], puf_noktasi: 'Fazla demlemeyin.', sorular: [{ soru: 'Saklanır mı?', cevap: 'Bir gün.' }], gorsel_url: photo,
+  gorsel_atif: 'Örnek Fotoğrafçı, CC BY-SA 4.0', gorsel_atif_url: 'https://example.test/foto', seo_baslik: '', seo_aciklama: '', durum: 'yayinda', sira: 10, created_at: now, updated_at: now }
+const recipes = [recipe, { ...recipe, id: id(901), slug: 'kisir', ad: 'Çok uzun adlı nar ekşili ve bol yeşillikli kısır', kategori: 'Pilav, meze ve salata', sira: 20 }, { ...recipe, id: id(902), slug: 'taslak-tarif', ad: 'Taslak tarif', durum: 'taslak', sira: 30 }]
 const user = { id: id(99), aud: 'authenticated', role: 'authenticated', email: 'ornek@example.test', user_metadata: {}, app_metadata: {}, created_at: now }
 
 const errors = new WeakMap<Page, string[]>()
@@ -98,6 +103,11 @@ test.beforeEach(async ({ page }) => {
     if (path.endsWith('/checkout_payment_settings')) return json({ havale_enabled: true, paytr_enabled: true, bank_name: 'Örnek Banka', account_name: 'Örnek Hesap', iban: 'TR330006100519786457841326', account_no: '' })
     if (path.endsWith('/bayiler')) return filter([{ id: id(300), kullanici_id: user.id, bayii_kodu: 'BAY000001', bayi_adi: 'Örnek Bayi', yetkili_kisi: 'Örnek Yetkili', email: 'bayi@example.test', aktif: true }])
     if (path.endsWith('/bayi_satislari')) return filter([{ id: id(301), bayi_id: id(300), satis_tarihi: '2026-12-01', toplam_tutar: 1200, urun_adedi: 6 }])
+    if (path.endsWith('/tarifler')) {
+      if (request.method() !== 'GET') { sent.get(page)!.push({ name: `${request.method()} tarifler`, body: request.postDataJSON() || { id: url.searchParams.get('id') } }); return json([{ id: id(900) }]) }
+      const tagged = url.searchParams.get('malzemeler')?.match(/[0-9a-f-]{36}/)?.[0]
+      return filter(recipes.filter(row => !tagged || row.malzemeler.some(item => item.urunler.includes(tagged))))
+    }
     if (path.endsWith('/urunler')) return filter(products)
     if (path.endsWith('/urun_stoklari')) return filter(stocks)
     if (path.endsWith('/urun_gorselleri')) return filter(products.flatMap(product => product.urun_gorselleri))
@@ -459,5 +469,74 @@ test('yönetici Bakiye sekmesinde talebi onaylar, elle yükler, kampanya açar v
   await dialog.getByRole('button', { name: 'Geri al', exact: true }).click()
   await expect(dialog).toBeHidden()
   expect(call('bakiye_geri_al')).toEqual({ p_hareket_id: id(810), p_aciklama: 'Yanlış müşteri' })
+  expect(errors.get(page)).toEqual([])
+})
+
+test('tarifte her malzeme ölçülüdür, ürün listeden seçilip sepete eklenir', async ({ page }, testInfo) => {
+  await page.goto('/tarifler')
+  await expect(page.locator('a.recipe')).toHaveCount(2)
+  await page.getByRole('button', { name: 'İçecek' }).click()
+  await expect(page.locator('a.recipe')).toHaveCount(1)
+  await page.getByRole('button', { name: 'Tümü' }).click()
+  await page.getByRole('searchbox', { name: 'Tarif ara' }).fill('KISIR')
+  await expect(page.locator('a.recipe')).toHaveCount(1)
+  await page.getByRole('searchbox', { name: 'Tarif ara' }).fill('')
+  await page.getByRole('link', { name: /Güllü limonata/ }).click()
+  await expect(page).toHaveTitle('Güllü limonata Tarifi | Efsane Baharat')
+  const rows = page.locator('.ingredients li')
+  await expect(rows).toHaveCount(3)
+  await expect(rows.nth(0)).toContainText('6 adet yenilebilir kuru gül goncası')
+  await expect(rows.nth(0).getByRole('link', { name: 'Gonca Gül' })).toBeVisible()
+  await expect(rows.nth(2).getByRole('button')).toHaveCount(0)
+  const select = rows.nth(1).getByRole('combobox')
+  await expect(select.locator('option')).toHaveCount(4)
+  await expect(rows.nth(1).getByRole('button')).toContainText('₺100,00')
+  await select.selectOption({ label: 'Sumak' })
+  await expect(rows.nth(1).getByRole('button')).toContainText('₺105,00')
+  await rows.nth(1).getByRole('button', { name: /Sumak .* sepete ekle/ }).click()
+  await expect(page.getByRole('banner').getByRole('link', { name: /^Sepet, 1 ürün/ })).toBeVisible()
+  expect(await page.locator('script[type="application/ld+json"]').evaluateAll(list => list.filter(el => el.textContent!.includes('"Recipe"')).length)).toBe(1)
+  await audit(page)
+  await page.screenshot({ path: testInfo.outputPath('tarif.png'), fullPage: true })
+  await page.goto('/tarif/olmayan')
+  await expect(page.locator('meta[name="robots"]')).toHaveAttribute('content', 'noindex,follow')
+  await page.goto(`/urun/${id(55)}`)
+  await expect(page.locator('.productRecipes').getByRole('link', { name: 'Güllü limonata' })).toBeVisible()
+  expect(errors.get(page)).toEqual([])
+})
+
+test('yönetici tarifi düzenler, ürün etiketini değiştirir ve ölçüsüz tarifi yayınlayamaz', async ({ page }, testInfo) => {
+  await signIn(page, 'admin')
+  const call = (name: string) => sent.get(page)!.find(entry => entry.name === name)?.body as any
+  await page.goto('/admin/tarifler')
+  await expect(page.getByText('3 tarif · 2 yayında')).toBeVisible()
+  await audit(page)
+  await page.getByRole('button', { name: 'Güllü limonata düzenle' }).click()
+  await audit(page)
+  await page.screenshot({ path: testInfo.outputPath('duzenle.png'), fullPage: true })
+  await page.getByRole('button', { name: /Sumak.* ilk sıraya al/ }).click()
+  await page.getByRole('button', { name: /Uzun İsimli.* etiketini kaldır/i }).click()
+  await page.getByRole('searchbox', { name: /pul biber için ürün ara/ }).fill('zerdeçal')
+  await page.getByRole('button', { name: 'Zerdeçal Toz', exact: true }).click()
+  await page.getByLabel('1. malzeme ölçüsü').fill('')
+  await page.getByRole('button', { name: 'Kaydet', exact: true }).click()
+  await expect(page.getByRole('alert')).toContainText('yenilebilir kuru gül goncası')
+  expect(call('PATCH tarifler')).toBeUndefined()
+  await page.getByLabel('1. malzeme ölçüsü').fill('8 adet')
+  await page.getByRole('button', { name: 'Kaydet', exact: true }).click()
+  await expect(page.getByRole('heading', { name: 'Tarifler', level: 1 })).toBeVisible()
+  const saved = call('PATCH tarifler')
+  expect(saved.malzemeler[0]).toEqual({ olcu: '8 adet', ad: 'yenilebilir kuru gül goncası', urunler: [id(53)] })
+  expect(saved.malzemeler[1].urunler).toEqual([id(55), id(50), id(51)])
+  expect(saved.adimlar).toEqual(recipe.adimlar)
+
+  await page.getByRole('button', { name: 'Yeni tarif' }).click()
+  await page.getByLabel('Tarif adı', { exact: true }).fill('Şipşak Çorba')
+  await page.getByRole('button', { name: 'Kaydet', exact: true }).click()
+  await expect(page.getByRole('heading', { name: 'Tarifler', level: 1 })).toBeVisible()
+  expect(call('POST tarifler')).toMatchObject({ ad: 'Şipşak Çorba', slug: 'sipsak-corba', durum: 'taslak', malzemeler: [] })
+  page.once('dialog', dialog => { void dialog.accept() })
+  await page.getByRole('button', { name: 'Taslak tarif sil' }).click()
+  await expect.poll(() => call('DELETE tarifler')).toBeTruthy()
   expect(errors.get(page)).toEqual([])
 })

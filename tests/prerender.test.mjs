@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import test from 'node:test'
-import { buildRedirectsConf, buildSite, buildSitemapXml, fetchCatalog, productOffers, unitLabel } from '../scripts/prerender.mjs'
+import { buildRedirectsConf, buildSite, buildSitemapXml, fetchCatalog, productOffers, unitLabel, fetchRecipes } from '../scripts/prerender.mjs'
 
 const template = '<!doctype html><html lang="tr"><head><meta charset="UTF-8" />\n<meta name="description" content="eski" />\n<title>Efsane Baharat</title></head><body><div id="root"></div><script type="module" src="/assets/app.js"></script></body></html>'
 const categories = [
@@ -32,6 +32,40 @@ const products = [
 const site = buildSite({ template, products, categories, brands: [], legalTexts: { kvkk: 'Birinci paragraf.\n\nİkinci paragraf.' }, today: '2026-12-01' })
 const page = (file) => site.files.get(file)
 const ld = (html) => [...html.matchAll(/<script type="application\/ld\+json" data-prerender>(.*?)<\/script>/g)].map(m => JSON.parse(m[1]))
+
+const tarif = { id: 'r1', slug: 'kisir', ad: 'Kısır', kategori: 'Pilav, meze ve salata', ozet: '2 su bardağı bulgura 1,5 su bardağı su konur.', sure_dakika: 35, porsiyon: 6,
+  malzemeler: [{ olcu: '2 su bardağı', ad: 'ince <bulgur>', urunler: [] }, { olcu: '1 tatlı kaşığı', ad: 'kekik', urunler: [P2, 'silinmis-urun'] }], adimlar: ['2 su bardağı bulguru ıslatın.', 'Karıştırın.'],
+  puf_noktasi: 'Bekletin.', sorular: [{ soru: 'Kaç bardak su?', cevap: '1,5 su bardağı.' }], gorsel_url: '/artwork/tarif/kisir.webp', gorsel_atif: 'Örnek Kişi, CC BY 4.0', gorsel_atif_url: 'https://example.test/foto',
+  seo_baslik: '', seo_aciklama: '', durum: 'yayinda', sira: 10, created_at: '2026-12-30T10:00:00Z' }
+
+test('tarif sayfası Google tarif bilgisini, ölçüleri ve ürün bağlantılarını taşır', () => {
+  const { files } = buildSite({ template, products, categories, brands: [], recipes: [tarif] })
+  const html = files.get('tarif/kisir/index.html'), [recipe, crumbs] = ld(html)
+  assert.match(html, /<title>Kısır Tarifi \| Efsane Baharat<\/title>/)
+  assert.equal(recipe['@type'], 'Recipe')
+  assert.deepEqual(recipe.image, ['https://www.efsanebaharat.com/artwork/tarif/kisir.webp'])
+  assert.deepEqual(recipe.recipeIngredient, ['2 su bardağı ince <bulgur>', '1 tatlı kaşığı kekik'])
+  assert.equal(recipe.totalTime, 'PT35M')
+  assert.equal(recipe.recipeInstructions.length, 2)
+  assert.equal(recipe.aggregateRating, undefined)
+  assert.equal(crumbs['@type'], 'BreadcrumbList')
+  assert.ok(html.includes('ince &lt;bulgur&gt;') && html.includes(`href="/urun/kekik-${P2}"`) && html.includes('Örnek Kişi, CC BY 4.0'))
+  assert.match(files.get(`urun/kekik-${P2}/index.html`), /Bu ürünle yapılan tarifler<\/h2><ul><li><a href="\/tarif\/kisir">/)
+  assert.doesNotMatch(files.get(`urun/civan-percemi-cayi-60-gr-${P1}/index.html`), /Bu ürünle yapılan/)
+  assert.equal(ld(files.get('tarifler/index.html'))[0].numberOfItems, 1)
+  assert.match(files.get('sitemap.xml'), /tarif\/kisir<\/loc>[\s\S]*artwork\/tarif\/kisir\.webp/)
+  assert.match(files.get('llms.txt'), /\[Kısır\]\(https:\/\/www\.efsanebaharat\.com\/tarif\/kisir\)/)
+})
+
+test('bir saati aşan tarif süresi saat ve dakika yazılır', () => {
+  const { files } = buildSite({ template, products, categories, brands: [], recipes: [{ ...tarif, sure_dakika: 210 }] })
+  assert.match(files.get('tarif/kisir/index.html'), /<p>3 sa 30 dk · 6 kişilik<\/p>/)
+})
+
+test('tarifler okunamazsa derleme durur', async () => {
+  await assert.rejects(fetchRecipes({ supabaseUrl: 'https://x', anonKey: 'k', fetchImpl: async () => ({ ok: false, status: 500 }) }), /tarifler 500/)
+  await assert.rejects(fetchRecipes({ supabaseUrl: 'https://x', anonKey: 'k', fetchImpl: async () => ({ ok: true, json: async () => ({}) }) }))
+})
 
 test('sitemap derleme tarihini sayfalara yazmaz', () => {
   const sitemap = buildSitemapXml([{ loc: 'https://www.efsanebaharat.com/urunler' }], '2026-12-08')
