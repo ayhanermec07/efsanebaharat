@@ -675,17 +675,6 @@ export default function UrunlerYonetim() {
                     <div className="py-6 text-center text-sm text-gray-500" role="status">Stok seçenekleri yükleniyor…</div>
                   )}
 
-                  {/* Başlıklar - Desktop */}
-                  <div className="hidden lg:grid grid-cols-9 gap-2 mb-3">
-                    <div className="text-sm font-medium text-gray-700 col-span-2">Birim Adedi</div>
-                    <div className="text-sm font-medium text-gray-700">Fiyat (TL)</div>
-                    <div className="text-sm font-medium text-gray-700 col-span-2">Stok</div>
-                    <div className="text-sm font-medium text-gray-700">Min. Sipariş</div>
-                    <div className="text-sm font-medium text-gray-700">Müşteri Grubu</div>
-                    <div className="text-sm font-medium text-gray-700 text-center">XML / Aktif</div>
-                    <div></div>
-                  </div>
-
                   {stoklar.map((stok, index) => {
                     // Birim türüne göre stok birimi seçeneklerini belirle
                     let stokBirimiSecenekleri
@@ -714,9 +703,9 @@ export default function UrunlerYonetim() {
                     const satirNo = index + 1
 
                     return (
-                      <div key={stok.id ?? `yeni-${index}`} className={`grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-9 gap-2 mb-4 lg:mb-2 p-3 lg:p-0 bg-gray-50 lg:bg-transparent rounded-lg lg:rounded-none ${stok.aktif_durum === false ? 'opacity-70' : ''}`}>
+                      <div key={stok.id ?? `yeni-${index}`} className={`grid grid-cols-2 sm:grid-cols-4 gap-3 mb-4 p-3 bg-gray-50 rounded-lg ${stok.aktif_durum === false ? 'opacity-70' : ''}`}>
                         {(xmlKilitli || stok.birim_turu === 'kg' || stok.aktif_durum === false) && (
-                          <div className="col-span-2 sm:col-span-4 lg:col-span-9 flex flex-wrap gap-2 text-xs">
+                          <div className="col-span-full flex flex-wrap gap-2 text-xs">
                             {xmlKilitli && (
                               <span className="inline-flex items-center gap-1 rounded-full bg-blue-50 px-2 py-1 text-blue-700">
                                 <Lock className="h-3 w-3" aria-hidden="true" /> XML ana stok
@@ -733,11 +722,11 @@ export default function UrunlerYonetim() {
                           </div>
                         )}
                         {stok.id && (stoklar.some(s => s.kaynak_stok_id === stok.id) ? (
-                          <p className="col-span-2 sm:col-span-4 lg:col-span-9 text-xs text-gray-500">
+                          <p className="col-span-full text-xs text-gray-500">
                             Bu gram stok kiloyla satılır; perakende fiyatı &quot;1 kg&quot; seçeneğinden girilir.
                           </p>
                         ) : (
-                          <div className="col-span-2 sm:col-span-4 lg:col-span-9 flex min-w-0 flex-wrap items-center gap-2 text-sm">
+                          <div className="col-span-full flex min-w-0 flex-wrap items-center gap-2 text-sm">
                             <label htmlFor={`perakende-${index}`} className="font-medium text-gray-700">Perakende fiyat (TL)</label>
                             <input
                               id={`perakende-${index}`}
@@ -760,133 +749,154 @@ export default function UrunlerYonetim() {
                             </span>
                           </div>
                         ))}
-                        <input
-                          type="number"
-                          placeholder="100"
-                          aria-label={`${satirNo}. seçenek birim adedi`}
-                          value={stok.birim_adedi || ''}
-                          onChange={(e) => {
-                            const val = e.target.value === '' ? 0 : parseFloat(e.target.value)
-                            updateStok(index, 'birim_adedi', isNaN(val) ? 0 : val)
-                          }}
-                          required
-                          disabled={xmlKilitli}
-                          step="0.01"
-                          min="0"
-                          className="min-w-0 min-h-10 px-2 py-1 border rounded text-sm disabled:bg-gray-100"
-                        />
-                        <select
-                          value={stok.birim_turu || 'gr'}
-                          aria-label={`${satirNo}. seçenek birim türü`}
-                          onChange={(e) => {
-                            const yeniBirim = e.target.value
-                            const newStoklar = [...stoklar]
-                            newStoklar[index] = { ...newStoklar[index], birim_turu: yeniBirim }
+                        <label className="block min-w-0">
+                          <span className="mb-1 block text-xs font-medium text-gray-700">Birim adedi</span>
+                          <input
+                            type="number"
+                            placeholder="100"
+                            aria-label={`${satirNo}. seçenek birim adedi`}
+                            value={stok.birim_adedi || ''}
+                            onChange={(e) => {
+                              const val = e.target.value === '' ? 0 : parseFloat(e.target.value)
+                              updateStok(index, 'birim_adedi', isNaN(val) ? 0 : val)
+                            }}
+                            required
+                            disabled={xmlKilitli}
+                            step="0.01"
+                            min="0"
+                            className="w-full min-w-0 min-h-10 px-2 py-1 border rounded text-sm disabled:bg-gray-100"
+                          />
+                        </label>
+                        <label className="block min-w-0">
+                          <span className="mb-1 block text-xs font-medium text-gray-700">Birim türü</span>
+                          <select
+                            value={stok.birim_turu || 'gr'}
+                            aria-label={`${satirNo}. seçenek birim türü`}
+                            onChange={(e) => {
+                              const yeniBirim = e.target.value
+                              const newStoklar = [...stoklar]
+                              newStoklar[index] = { ...newStoklar[index], birim_turu: yeniBirim }
 
-                            // Birim türü değiştiğinde stok birimini otomatik ayarla
-                            if (yeniBirim === 'adet') {
-                              newStoklar[index].stok_birimi = 'adet'
-                            } else if (yeniBirim === 'kg') {
-                              newStoklar[index].stok_birimi = 'kg'
-                              newStoklar[index].birim_adedi = 1
-                              newStoklar[index].stok_miktari = 0
-                            } else if (yeniBirim === 'gr') {
-                              // GR seçildiğinde, eğer stok birimi adet ise gr yap
-                              if (newStoklar[index].stok_birimi === 'adet') {
-                                newStoklar[index].stok_birimi = 'gr'
+                              // Birim türü değiştiğinde stok birimini otomatik ayarla
+                              if (yeniBirim === 'adet') {
+                                newStoklar[index].stok_birimi = 'adet'
+                              } else if (yeniBirim === 'kg') {
+                                newStoklar[index].stok_birimi = 'kg'
+                                newStoklar[index].birim_adedi = 1
+                                newStoklar[index].stok_miktari = 0
+                              } else if (yeniBirim === 'gr') {
+                                // GR seçildiğinde, eğer stok birimi adet ise gr yap
+                                if (newStoklar[index].stok_birimi === 'adet') {
+                                  newStoklar[index].stok_birimi = 'gr'
+                                }
+                                // Aksi halde mevcut değeri koru (gr veya kg)
                               }
-                              // Aksi halde mevcut değeri koru (gr veya kg)
-                            }
 
-                            setStoklar(newStoklar)
-                          }}
-                          required
-                          disabled={xmlKilitli}
-                          className="min-w-0 min-h-10 px-2 py-1 border rounded text-sm disabled:bg-gray-100"
-                        >
-                          <option value="adet">Adet</option>
-                          <option value="gr">GR</option>
-                          <option value="kg">KG</option>
-                        </select>
-                        <input
-                          type="number"
-                          placeholder="0.00"
-                          aria-label={`${satirNo}. seçenek fiyatı (TL)`}
-                          value={turetilmisKgFiyat ?? (stok.fiyat || '')}
-                          onChange={(e) => {
-                            const val = e.target.value === '' ? 0 : parseFloat(e.target.value)
-                            updateStok(index, 'fiyat', isNaN(val) ? 0 : val)
-                          }}
-                          required
-                          disabled={xmlKilitli || stok.birim_turu === 'kg'}
-                          step="0.00001"
-                          min="0"
-                          className="min-w-0 min-h-10 px-2 py-1 border rounded text-sm disabled:bg-gray-100"
-                        />
-                        <input
-                          type="number"
-                          placeholder={stok.birim_turu === 'kg' ? 'Gramdan' : 'Miktar'}
-                          aria-label={`${satirNo}. seçenek stok miktarı`}
-                          value={stok.birim_turu === 'kg' ? '' : stok.stok_miktari || ''}
-                          onChange={(e) => {
-                            const val = e.target.value === '' ? 0 : parseFloat(e.target.value)
-                            const yeniMiktar = isNaN(val) ? 0 : val
-                            // Birim adedi ve stok birimi aynı ise minimum kontrolü
-                            if (stok.birim_turu === stok.stok_birimi) {
-                              if (yeniMiktar < (stok.birim_adedi || 0)) {
-                                toast.error(`Stok miktarı ${stok.birim_adedi} ${stok.birim_turu?.toUpperCase()}'den küçük olamaz!`)
-                                return
+                              setStoklar(newStoklar)
+                            }}
+                            required
+                            disabled={xmlKilitli}
+                            className="w-full min-w-0 min-h-10 px-2 py-1 border rounded text-sm disabled:bg-gray-100"
+                          >
+                            <option value="adet">Adet</option>
+                            <option value="gr">GR</option>
+                            <option value="kg">KG</option>
+                          </select>
+                        </label>
+                        <label className="block min-w-0">
+                          <span className="mb-1 block text-xs font-medium text-gray-700">Fiyat (TL)</span>
+                          <input
+                            type="number"
+                            placeholder="0.00"
+                            aria-label={`${satirNo}. seçenek fiyatı (TL)`}
+                            value={turetilmisKgFiyat ?? (stok.fiyat || '')}
+                            onChange={(e) => {
+                              const val = e.target.value === '' ? 0 : parseFloat(e.target.value)
+                              updateStok(index, 'fiyat', isNaN(val) ? 0 : val)
+                            }}
+                            required
+                            disabled={xmlKilitli || stok.birim_turu === 'kg'}
+                            step="0.00001"
+                            min="0"
+                            className="w-full min-w-0 min-h-10 px-2 py-1 border rounded text-sm disabled:bg-gray-100"
+                          />
+                        </label>
+                        <label className="block min-w-0">
+                          <span className="mb-1 block text-xs font-medium text-gray-700">Stok miktarı</span>
+                          <input
+                            type="number"
+                            placeholder={stok.birim_turu === 'kg' ? 'Gramdan' : 'Miktar'}
+                            aria-label={`${satirNo}. seçenek stok miktarı`}
+                            value={stok.birim_turu === 'kg' ? '' : stok.stok_miktari || ''}
+                            onChange={(e) => {
+                              const val = e.target.value === '' ? 0 : parseFloat(e.target.value)
+                              const yeniMiktar = isNaN(val) ? 0 : val
+                              // Birim adedi ve stok birimi aynı ise minimum kontrolü
+                              if (stok.birim_turu === stok.stok_birimi) {
+                                if (yeniMiktar < (stok.birim_adedi || 0)) {
+                                  toast.error(`Stok miktarı ${stok.birim_adedi} ${stok.birim_turu?.toUpperCase()}'den küçük olamaz!`)
+                                  return
+                                }
                               }
-                            }
-                            updateStok(index, 'stok_miktari', yeniMiktar)
-                          }}
-                          required
-                          disabled={xmlKilitli || stok.birim_turu === 'kg'}
-                          step="0.001"
-                          min={xmlKilitli ? 0 : stok.birim_turu === stok.stok_birimi ? (stok.birim_adedi || 0) : 0}
-                          className="min-w-0 min-h-10 px-2 py-1 border rounded text-sm disabled:bg-gray-100"
-                        />
-                        <select
-                          value={stok.stok_birimi || stok.birim_turu || 'gr'}
-                          aria-label={`${satirNo}. seçenek stok birimi`}
-                          onChange={(e) => updateStok(index, 'stok_birimi', e.target.value)}
-                          required
-                          disabled={xmlKilitli}
-                          className="min-w-0 min-h-10 px-2 py-1 border rounded text-sm disabled:bg-gray-100"
-                        >
-                          {stokBirimiSecenekleri.map(option => (
-                            <option key={option.value} value={option.value}>
-                              {option.label}
-                            </option>
-                          ))}
-                        </select>
-                        <input
-                          type="number"
-                          placeholder="Min"
-                          aria-label={`${satirNo}. seçenek minimum sipariş`}
-                          value={stok.min_siparis_miktari || ''}
-                          onChange={(e) => {
-                            const val = e.target.value === '' ? 1 : parseFloat(e.target.value)
-                            updateStok(index, 'min_siparis_miktari', isNaN(val) ? 1 : val)
-                          }}
-                          required
-                          min="1"
-                          step="1"
-                          className="min-w-0 min-h-10 px-2 py-1 border rounded text-sm"
-                        />
-                        <select
-                          value={stok.stok_grubu || 'hepsi'}
-                          aria-label={`${satirNo}. seçenek müşteri grubu`}
-                          onChange={(e) => updateStok(index, 'stok_grubu', e.target.value)}
-                          required
-                          className="min-w-0 min-h-10 px-2 py-1 border rounded text-sm"
-                        >
-                          <option value="hepsi">Hepsi</option>
-                          <option value="musteri">Müşteri</option>
-                          <option value="bayi">Bayi</option>
-                        </select>
-                        <div className="flex min-h-10 items-center justify-start gap-3 lg:justify-center">
-                          <label className="inline-flex items-center gap-1 text-xs text-gray-700 cursor-pointer">
+                              updateStok(index, 'stok_miktari', yeniMiktar)
+                            }}
+                            required
+                            disabled={xmlKilitli || stok.birim_turu === 'kg'}
+                            step="0.001"
+                            min={xmlKilitli ? 0 : stok.birim_turu === stok.stok_birimi ? (stok.birim_adedi || 0) : 0}
+                            className="w-full min-w-0 min-h-10 px-2 py-1 border rounded text-sm disabled:bg-gray-100"
+                          />
+                        </label>
+                        <label className="block min-w-0">
+                          <span className="mb-1 block text-xs font-medium text-gray-700">Stok birimi</span>
+                          <select
+                            value={stok.stok_birimi || stok.birim_turu || 'gr'}
+                            aria-label={`${satirNo}. seçenek stok birimi`}
+                            onChange={(e) => updateStok(index, 'stok_birimi', e.target.value)}
+                            required
+                            disabled={xmlKilitli}
+                            className="w-full min-w-0 min-h-10 px-2 py-1 border rounded text-sm disabled:bg-gray-100"
+                          >
+                            {stokBirimiSecenekleri.map(option => (
+                              <option key={option.value} value={option.value}>
+                                {option.label}
+                              </option>
+                            ))}
+                          </select>
+                        </label>
+                        <label className="block min-w-0">
+                          <span className="mb-1 block text-xs font-medium text-gray-700">Minimum sipariş</span>
+                          <input
+                            type="number"
+                            placeholder="Min"
+                            aria-label={`${satirNo}. seçenek minimum sipariş`}
+                            value={stok.min_siparis_miktari || ''}
+                            onChange={(e) => {
+                              const val = e.target.value === '' ? 1 : parseFloat(e.target.value)
+                              updateStok(index, 'min_siparis_miktari', isNaN(val) ? 1 : val)
+                            }}
+                            required
+                            min="1"
+                            step="1"
+                            className="w-full min-w-0 min-h-10 px-2 py-1 border rounded text-sm"
+                          />
+                        </label>
+                        <label className="block min-w-0 col-span-2">
+                          <span className="mb-1 block text-xs font-medium text-gray-700">Müşteri grubu</span>
+                          <select
+                            value={stok.stok_grubu || 'hepsi'}
+                            aria-label={`${satirNo}. seçenek müşteri grubu`}
+                            onChange={(e) => updateStok(index, 'stok_grubu', e.target.value)}
+                            required
+                            className="w-full min-w-0 min-h-10 px-2 py-1 border rounded text-sm"
+                          >
+                            <option value="hepsi">Hepsi</option>
+                            <option value="musteri">Müşteri</option>
+                            <option value="bayi">Bayi</option>
+                          </select>
+                        </label>
+                        <div className="col-span-full flex items-center gap-5">
+                          <label className="inline-flex min-h-10 items-center gap-2 text-sm text-gray-700 cursor-pointer">
                             <input
                               type="checkbox"
                               checked={stok.xml_export || false}
@@ -895,7 +905,7 @@ export default function UrunlerYonetim() {
                             />
                             XML
                           </label>
-                          <label className="inline-flex items-center gap-1 text-xs text-gray-700 cursor-pointer">
+                          <label className="inline-flex min-h-10 items-center gap-2 text-sm text-gray-700 cursor-pointer">
                             <input
                               type="checkbox"
                               checked={stok.aktif_durum !== false}
@@ -904,18 +914,18 @@ export default function UrunlerYonetim() {
                             />
                             Aktif
                           </label>
+                          {stoklar.length > 1 && !xmlKilitli && (
+                            <button
+                              type="button"
+                              onClick={() => removeStok(index)}
+                              className="ml-auto grid h-10 w-10 place-items-center rounded-lg text-red-600 hover:bg-red-50 hover:text-red-700"
+                              aria-label={`${satirNo}. stok seçeneğini kaldır`}
+                              title={stok.id ? 'Kaldır (geçmişi varsa pasifleştirilir)' : 'Kaldır'}
+                            >
+                              <Trash2 className="w-4 h-4" />
+                            </button>
+                          )}
                         </div>
-                        {stoklar.length > 1 && !xmlKilitli && (
-                          <button
-                            type="button"
-                            onClick={() => removeStok(index)}
-                            className="grid h-10 w-10 place-items-center rounded-lg text-red-600 hover:bg-red-50 hover:text-red-700"
-                            aria-label={`${satirNo}. stok seçeneğini kaldır`}
-                            title={stok.id ? 'Kaldır (geçmişi varsa pasifleştirilir)' : 'Kaldır'}
-                          >
-                            <Trash2 className="w-4 h-4" />
-                          </button>
-                        )}
                       </div>
                     )
                   })}

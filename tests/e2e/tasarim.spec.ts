@@ -68,6 +68,8 @@ test.beforeEach(async ({ page }) => {
       return json({ data: role ? { id: id(98), ad: 'Örnek', soyad: 'Müşteri', musteri_tipi: role === 'admin' ? 'musteri' : role, aktif_durum: true, isAdmin: role === 'admin', telefon: '0500 000 00 00', adres: 'Örnek Mah. No: 1' } : null })
     }
     if (path.endsWith('/rpc/viewer_stock_prices')) return json(stocks.map(stock => ({ stok_id: stock.id, id: stock.id, fiyat: stock.fiyat })))
+    if (path.endsWith('/rpc/admin_retail_pricing')) return json({ marj: 1.7, yuvarlama: 5, marka: {}, kategori: {} })
+    if (path.endsWith('/rpc/admin_stock_prices')) return json(stocks.map(stock => ({ id: stock.id, fiyat: 280, perakende_fiyat: null, otomatik_perakende: 480, uygulanan_marj: 1.7, marj_kaynagi: 'genel' })))
     if (path.endsWith('/rpc/stock_availability')) return json(stocks.map(stock => ({ stok_id: stock.id, id: stock.id, durum: 'var', stokta: true, in_stock: true })))
     if (path.endsWith('_cart_item') || path.endsWith('/clear_cart_items')) {
       const body = request.postDataJSON() || {}, at = cart.findIndex(line => line.stok_varyant_id === body.p_stok_varyant_id)
@@ -634,5 +636,27 @@ test('yönetici ana sayfa banner\'ına ürün ekler, sıralar ve gizler', async 
   await expect(hero.getByRole('button', { name: /sonraki/i })).toHaveCount(0)
   await page.goto('/admin/vitrin')
   await expect(rows.nth(2)).toContainText('Ürün satışta değil')
+  expect(errors.get(page)).toEqual([])
+})
+
+test('yönetici ürün düzenlerken stok kutuları üst üste binmez', async ({ page }, testInfo) => {
+  await signIn(page, 'admin')
+  await page.goto('/admin/urunler')
+  await page.getByRole('button', { name: /düzenle/i }).first().click()
+  const dialog = page.getByRole('dialog')
+  await expect(dialog.getByLabel('1. seçenek müşteri grubu')).toBeVisible()
+  const row = dialog.getByLabel('1. seçenek müşteri grubu').locator('xpath=ancestor::div[contains(@class,"grid")][1]')
+  const problems = await row.evaluate(el => {
+    const bounds = el.getBoundingClientRect(), found: string[] = []
+    const boxes = [...el.querySelectorAll('input,select,button')].map(node => ({ name: node.getAttribute('aria-label') || node.parentElement!.textContent, r: node.getBoundingClientRect() }))
+    boxes.forEach((a, i) => {
+      if (a.r.right > bounds.right + 1 || a.r.left < bounds.left - 1) found.push(`${a.name} taşıyor`)
+      boxes.slice(i + 1).forEach(b => { if (a.r.left < b.r.right - 1 && b.r.left < a.r.right - 1 && a.r.top < b.r.bottom - 1 && b.r.top < a.r.bottom - 1) found.push(`${a.name} / ${b.name}`) })
+    })
+    return found
+  })
+  expect(problems).toEqual([])
+  await row.scrollIntoViewIfNeeded()
+  await page.screenshot({ path: testInfo.outputPath('stok.png') })
   expect(errors.get(page)).toEqual([])
 })
