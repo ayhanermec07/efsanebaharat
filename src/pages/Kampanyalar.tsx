@@ -60,7 +60,6 @@ export default function Kampanyalar() {
         .eq('aktif', true)
         .lte('baslangic_tarihi', now)
         .gte('bitis_tarihi', now)
-        .neq('kapsam', 'tum_urunler')
         .order('olusturma_tarihi', { ascending: false })
 
       if (kampanyalarError) throw kampanyalarError

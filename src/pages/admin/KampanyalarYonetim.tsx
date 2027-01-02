@@ -6,6 +6,7 @@ import toast from 'react-hot-toast';
 import { ImageUpload } from '../../components/ImageUpload';
 import KampanyaIstatistikleri from '../../components/admin/KampanyaIstatistikleri';
 import { getImageUrl } from '../../utils/imageUtils';
+import { kampanyaBaslangici, kampanyaBitisi, kampanyaGunu } from '../../lib/campaign-discount';
 import AccessibleModal from '../../components/admin/AccessibleModal';
 
 interface Kampanya {
@@ -137,8 +138,8 @@ export default function KampanyalarYonetim() {
         min_sepet_tutari: kampanya.min_sepet_tutari,
         max_indirim_tutari: kampanya.max_indirim_tutari,
         hedef_grup: kampanya.hedef_grup,
-        baslangic_tarihi: kampanya.baslangic_tarihi.split('T')[0],
-        bitis_tarihi: kampanya.bitis_tarihi.split('T')[0],
+        baslangic_tarihi: kampanyaGunu(kampanya.baslangic_tarihi),
+        bitis_tarihi: kampanyaGunu(kampanya.bitis_tarihi),
         kullanim_limiti: kampanya.kullanim_limiti,
         aktif: kampanya.aktif,
         kapsam: kampanya.kapsam || 'tum_urunler',
@@ -196,11 +197,22 @@ export default function KampanyalarYonetim() {
       return;
     }
 
+    const kapsamEksik = formData.kapsam === 'kategori' ? !formData.kategori_id
+      : formData.kapsam === 'marka' ? !formData.marka_id
+      : formData.kapsam === 'secili_urunler' && seciliUrunIds.length === 0;
+    if (kapsamEksik) {
+      setFormTab('kosullar');
+      toast.error('Kampanyanın geçerli olacağı kategoriyi, markayı veya ürünleri seçin');
+      return;
+    }
+
     try {
       const kampanyaData = {
         baslik: formData.ad, // baslik alanı gerekli
         ...formData,
         kod: formData.kod.toUpperCase(),
+        baslangic_tarihi: kampanyaBaslangici(formData.baslangic_tarihi),
+        bitis_tarihi: kampanyaBitisi(formData.bitis_tarihi),
         kategori_id: formData.kapsam === 'kategori' ? formData.kategori_id : null,
         marka_id: formData.kapsam === 'marka' ? formData.marka_id : null
       };
@@ -240,7 +252,7 @@ export default function KampanyalarYonetim() {
             urun_id: uid
           }));
           const { error: prodError } = await supabase.from('kampanya_urunler').insert(insertData);
-          if (prodError) console.error('Ürün ekleme hatası', prodError);
+          if (prodError) throw new Error('Kampanya kaydedildi ancak seçili ürünler eklenemedi. Kampanyayı açıp yeniden kaydedin.');
         }
       }
 
@@ -566,7 +578,7 @@ export default function KampanyalarYonetim() {
                             />
                           </div>
                           <div>
-                            <label className="block text-sm font-medium text-gray-700 mb-1">Bitiş Tarihi *</label>
+                            <label className="block text-sm font-medium text-gray-700 mb-1">Bitiş Tarihi * (bu günün sonuna kadar)</label>
                             <input
                               type="date"
                               value={formData.bitis_tarihi}

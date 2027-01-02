@@ -532,7 +532,7 @@ export async function fetchBestsellers({ supabaseUrl, anonKey, products, limit =
 // Kampanyalar sayfasının gösterdiği aktif kampanyalar; okunamazsa null (sayfa dizinde kalır).
 export async function fetchCampaigns({ supabaseUrl, anonKey, fetchImpl = fetch, now = new Date().toISOString() }) {
   try {
-    const response = await fetchImpl(`${supabaseUrl}/rest/v1/kampanyalar?select=id,ad,aciklama&aktif=eq.true&kapsam=neq.tum_urunler&baslangic_tarihi=lte.${now}&bitis_tarihi=gte.${now}`, {
+    const response = await fetchImpl(`${supabaseUrl}/rest/v1/kampanyalar?select=id,ad,aciklama&aktif=eq.true&baslangic_tarihi=lte.${now}&bitis_tarihi=gte.${now}`, {
       headers: { apikey: anonKey }, signal: AbortSignal.timeout(20000),
     })
     if (!response.ok) throw new Error(`HTTP ${response.status}`)

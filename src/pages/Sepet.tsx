@@ -10,6 +10,7 @@ import BankTransferDetails from '../components/BankTransferDetails'
 import SellerInformation from '../components/SellerInformation'
 import { usesConsumerCheckout } from '../lib/business-info'
 import KampanyaUygula from '../components/KampanyaUygula'
+import { kampanyaSonucu, type Kampanya } from '../lib/campaign-discount'
 import { useAuth } from '../contexts/AuthContext'
 import { useSepet } from '../contexts/SepetContext'
 import { CHECKOUT_TERMINAL_CODES, cartVersion, nextCheckoutAttempt, type CheckoutAttempt } from '../lib/cart-commands'
@@ -109,8 +110,9 @@ export default function Sepet() {
   const [loading, setLoading] = useState(false)
   const [showPaymentIframe, setShowPaymentIframe] = useState(false)
   const [paymentToken, setPaymentToken] = useState('')
-  const [uygulananKampanya, setUygulananKampanya] = useState<any>(null)
-  const [kampanyaIndirimi, setKampanyaIndirimi] = useState(0)
+  const [uygulananKampanya, setUygulananKampanya] = useState<Kampanya | null>(null)
+  // Sepet her değiştiğinde yeniden hesaplanır; koşul bozulursa kod da gönderilmez.
+  const kampanyaIndirimi = uygulananKampanya ? kampanyaSonucu(uygulananKampanya, sepetItems).indirim : 0
   const checkoutAttempt = useRef<CheckoutAttempt | null>(null)
   const [review,setReview]=useState<CheckoutReview|null>(null)
   const [reviewAccepted,setReviewAccepted]=useState(false)
@@ -191,7 +193,7 @@ export default function Sepet() {
       const attempt = nextCheckoutAttempt(
         checkoutAttempt.current || readStoredAttempt(paymentMethod),
         version,
-        String(uygulananKampanya?.kod || ''),
+        kampanyaIndirimi > 0 ? String(uygulananKampanya?.kod || '') : '',
         () => crypto.randomUUID(),
       )
       checkoutAttempt.current = attempt
@@ -323,7 +325,7 @@ export default function Sepet() {
         </dl>
         <p className="vat">KDV dahil{tahminiKargo != null ? ', kargo dahil' : ''}</p>
 
-        {user && <KampanyaUygula sepetTutari={toplamTutar} onKampanyaUygula={(kampanya, indirim) => { setUygulananKampanya(kampanya); setKampanyaIndirimi(indirim) }} />}
+        {user && <KampanyaUygula satirlar={sepetItems} kampanya={uygulananKampanya} onKampanyaSec={setUygulananKampanya} />}
 
         <fieldset className="payChoice form">
           <legend>Ödeme yöntemi</legend>

@@ -14,8 +14,7 @@ function loadHasActiveCampaigns(): Promise<boolean> {
         .select('id', { count: 'exact', head: true })
         .eq('aktif', true)
         .lte('baslangic_tarihi', now)
-        .gte('bitis_tarihi', now)
-        .neq('kapsam', 'tum_urunler'),
+        .gte('bitis_tarihi', now),
     ).then(({ count, error }) => !error && Number(count) > 0, () => false)
   }
   return cached

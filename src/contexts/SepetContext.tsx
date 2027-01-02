@@ -14,7 +14,7 @@ import {
 
 export type { CartCommandResult, CartFailureReason } from '../lib/cart-commands'
 
-interface SepetItem { stok_varyant_id: string; urun_id: string; urun_adi: string; birim_turu: string; birim_adedi?: number; birim_adedi_turu?: string; birim_fiyat: number; miktar: number; gorsel_url?: string; min_siparis_miktari?: number }
+interface SepetItem { stok_varyant_id: string; urun_id: string; urun_adi: string; kategori_id?: string | null; marka_id?: string | null; birim_turu: string; birim_adedi?: number; birim_adedi_turu?: string; birim_fiyat: number; miktar: number; gorsel_url?: string; min_siparis_miktari?: number }
 interface SepetContextType {
   sepetItems: SepetItem[]
   sepetYukleniyor: boolean
@@ -90,7 +90,7 @@ export function SepetProvider({ children }: { children: React.ReactNode }) {
     setSepetYukleniyor(true)
     const { data, error } = await supabase
       .from('sepet_items')
-      .select('*, urunler:urun_id(urun_adi,ana_gorsel_url)')
+      .select('*, urunler:urun_id(urun_adi,ana_gorsel_url,kategori_id,marka_id)')
       .eq('musteri_id', customerId)
     if (sequence !== loadSequence.current) return !error
     setSepetYukleniyor(false)
@@ -103,6 +103,8 @@ export function SepetProvider({ children }: { children: React.ReactNode }) {
       ...row,
       stok_varyant_id: row.stok_varyant_id,
       urun_adi: row.urunler?.urun_adi || '',
+      kategori_id: row.urunler?.kategori_id ?? null,
+      marka_id: row.urunler?.marka_id ?? null,
       birim_fiyat: Number(row.birim_fiyat),
       miktar: Number(row.miktar),
       gorsel_url: getImageUrl(row.urunler?.ana_gorsel_url),

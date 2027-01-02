@@ -51,12 +51,12 @@ export default function UrunKart({ urun, kampanya, imageSizes = CARD_SIZES, rank
   const showPrice = canSeePrices({ isAdmin, musteriTipi: musteriData?.musteri_tipi })
   const price = useMemo(() => {
     const raw = Number(stock?.fiyat || 0)
-    if (kampanya) {
-      const sale = kampanya.indirim_tipi === 'yuzde' ? raw * (1 - kampanya.indirim_degeri / 100) : Math.max(0, raw - kampanya.indirim_degeri)
-      return { sale, old: raw, discount: kampanya.indirim_tipi === 'yuzde' ? kampanya.indirim_degeri : ((raw - sale) / Math.max(raw, 1)) * 100 }
-    }
     const tier = user ? kademeliIskontoUygula(raw, grupIskontoOrani, ozelIskontoOrani) : null
-    return tier?.varMi ? { sale: tier.yeniFiyat, old: tier.eskiFiyat, discount: tier.oran } : { sale: raw, old: raw, discount: 0 }
+    const unit = tier?.varMi ? tier.yeniFiyat : raw
+    // Kampanya sepette seçilir: karttaki indirimli fiyat bilgidir, sepete `unit` yazılır.
+    // Tutar indirimi sepette bir kez düşer, ürün başına gösterilmez.
+    if (kampanya?.indirim_tipi === 'yuzde') return { unit, sale: unit * (1 - kampanya.indirim_degeri / 100), old: unit, discount: kampanya.indirim_degeri }
+    return tier?.varMi ? { unit, sale: unit, old: tier.eskiFiyat, discount: tier.oran } : { unit, sale: raw, old: raw, discount: 0 }
   }, [stock, kampanya, user, grupIskontoOrani, ozelIskontoOrani])
 
   async function add() {
@@ -71,7 +71,7 @@ export default function UrunKart({ urun, kampanya, imageSizes = CARD_SIZES, rank
         birim_turu: stock.birim_turu,
         birim_adedi: stock.birim_adedi,
         birim_adedi_turu: stock.birim_adedi_turu || stock.birim_turu,
-        birim_fiyat: price.sale,
+        birim_fiyat: price.unit,
         miktar: minimum,
         gorsel_url: getImageUrl(image),
         min_siparis_miktari: stock.min_siparis_miktari,

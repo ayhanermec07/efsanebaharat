@@ -3,36 +3,19 @@ import { supabase } from '../lib/supabase';
 import { useAuth } from '../contexts/AuthContext';
 import { Tag, X } from 'lucide-react';
 import { formatPrice } from '../lib/currency';
-
-interface Kampanya {
-  id: string;
-  kod: string;
-  ad: string;
-  aciklama: string;
-  indirim_tipi: 'yuzde' | 'tutar';
-  indirim_degeri: number;
-  min_sepet_tutari: number;
-  max_indirim_tutari: number | null;
-  hedef_grup: 'musteri' | 'bayi' | 'hepsi';
-  baslangic_tarihi: string;
-  bitis_tarihi: string;
-  kullanim_limiti: number | null;
-  kullanim_sayisi: number;
-  aktif: boolean;
-}
+import { kampanyaSonucu, kapsamlariYukle, type Kampanya, type KampanyaSatiri } from '../lib/campaign-discount';
 
 interface KampanyaUygulaProps {
-  sepetTutari: number;
-  onKampanyaUygula: (kampanya: Kampanya | null, indirimTutari: number, tekKullanimlikKodId?: string | null) => void;
+  satirlar: KampanyaSatiri[];
+  kampanya: Kampanya | null;
+  onKampanyaSec: (kampanya: Kampanya | null) => void;
 }
 
-export default function KampanyaUygula({ sepetTutari, onKampanyaUygula }: KampanyaUygulaProps) {
+export default function KampanyaUygula({ satirlar, kampanya: uygulananKampanya, onKampanyaSec }: KampanyaUygulaProps) {
   const { musteriData } = useAuth();
   const [kampanyaKodu, setKampanyaKodu] = useState('');
   const [yukleniyor, setYukleniyor] = useState(false);
   const [hata, setHata] = useState('');
-  const [uygulananKampanya, setUygulananKampanya] = useState<Kampanya | null>(null);
-  const [indirimTutari, setIndirimTutari] = useState(0);
   const [aktifKampanyalar, setAktifKampanyalar] = useState<Kampanya[]>([]);
   const [kampanyalarYukleniyor, setKampanyalarYukleniyor] = useState(true);
   const [gosterimModu, setGosterimModu] = useState<'liste' | 'kod'>('liste');
@@ -66,7 +49,7 @@ export default function KampanyaUygula({ sepetTutari, onKampanyaUygula }: Kampan
         const uygunKampanyalar = data.filter(k =>
           !k.kullanim_limiti || k.kullanim_sayisi < k.kullanim_limiti
         );
-        setAktifKampanyalar(uygunKampanyalar);
+        setAktifKampanyalar(await kapsamlariYukle(supabase, uygunKampanyalar));
       }
     } catch (error) {
       console.error('Kampanyalar yüklenirken hata:', error);
@@ -91,7 +74,6 @@ export default function KampanyaUygula({ sepetTutari, onKampanyaUygula }: Kampan
       if (kodError) throw kodError;
 
       let kampanya = null;
-      let tekKullanimlikKodId = null;
 
       if (kodData && kodData.length > 0) {
         // Tek kullanımlık kod bulundu
@@ -102,7 +84,6 @@ export default function KampanyaUygula({ sepetTutari, onKampanyaUygula }: Kampan
           return;
         }
         kampanya = kodBilgisi.kampanya_data;
-        tekKullanimlikKodId = kodBilgisi.kod; // Kodun kendisini saklıyoruz
       } else {
         // Normal kampanya kodu kontrolü
         const { data: normalKampanya, error: kampanyaError } = await supabase
@@ -167,27 +148,17 @@ export default function KampanyaUygula({ sepetTutari, onKampanyaUygula }: Kampan
         }
       }
 
-      // Minimum sepet tutarı kontrolü
-      if (sepetTutari < kampanya.min_sepet_tutari) {
-        setHata(`Bu kampanya için minimum sepet tutarı ${kampanya.min_sepet_tutari} TL olmalıdır`);
-        setYukleniyor(false);
+      const [kapsamli] = await kapsamlariYukle(supabase, [kampanya]);
+      const { eksik, urunVar } = kampanyaSonucu(kapsamli, satirlar);
+      if (!urunVar) {
+        setHata('Sepetinizde bu kampanyaya giren ürün yok');
         return;
       }
-
-      // İndirim hesapla
-      let indirim = 0;
-      if (kampanya.indirim_tipi === 'yuzde') {
-        indirim = (sepetTutari * kampanya.indirim_degeri) / 100;
-        if (kampanya.max_indirim_tutari && indirim > kampanya.max_indirim_tutari) {
-          indirim = kampanya.max_indirim_tutari;
-        }
-      } else {
-        indirim = kampanya.indirim_degeri;
+      if (eksik > 0) {
+        setHata(`Bu kampanya için sepetinize ${formatPrice(eksik)} daha ekleyin`);
+        return;
       }
-
-      setUygulananKampanya(kampanya);
-      setIndirimTutari(indirim);
-      onKampanyaUygula(kampanya, indirim, tekKullanimlikKodId);
+      onKampanyaSec(kapsamli);
 
     } catch (error) {
       console.error('Kampanya kontrol hatası:', error);
@@ -198,11 +169,9 @@ export default function KampanyaUygula({ sepetTutari, onKampanyaUygula }: Kampan
   };
 
   const kampanyaKaldir = () => {
-    setUygulananKampanya(null);
-    setIndirimTutari(0);
     setKampanyaKodu('');
     setHata('');
-    onKampanyaUygula(null, 0);
+    onKampanyaSec(null);
   };
 
   const handleSubmit = (e: React.FormEvent) => {
@@ -212,42 +181,7 @@ export default function KampanyaUygula({ sepetTutari, onKampanyaUygula }: Kampan
     }
   };
 
-  const kampanyaSecVeUygula = (kampanya: Kampanya) => {
-    // Minimum sepet tutarı kontrolü
-    if (sepetTutari < kampanya.min_sepet_tutari) {
-      setHata(`Bu kampanya için minimum sepet tutarı ${kampanya.min_sepet_tutari} TL olmalıdır`);
-      return;
-    }
-
-    // İndirim hesapla
-    let indirim = 0;
-    if (kampanya.indirim_tipi === 'yuzde') {
-      indirim = (sepetTutari * kampanya.indirim_degeri) / 100;
-      if (kampanya.max_indirim_tutari && indirim > kampanya.max_indirim_tutari) {
-        indirim = kampanya.max_indirim_tutari;
-      }
-    } else {
-      indirim = kampanya.indirim_degeri;
-    }
-
-    setUygulananKampanya(kampanya);
-    setIndirimTutari(indirim);
-    setHata('');
-    onKampanyaUygula(kampanya, indirim);
-  };
-
-  const indirimHesapla = (kampanya: Kampanya) => {
-    let indirim = 0;
-    if (kampanya.indirim_tipi === 'yuzde') {
-      indirim = (sepetTutari * kampanya.indirim_degeri) / 100;
-      if (kampanya.max_indirim_tutari && indirim > kampanya.max_indirim_tutari) {
-        indirim = kampanya.max_indirim_tutari;
-      }
-    } else {
-      indirim = kampanya.indirim_degeri;
-    }
-    return indirim;
-  };
+  const uygulananIndirim = uygulananKampanya ? kampanyaSonucu(uygulananKampanya, satirlar).indirim : 0;
 
   return (
     <div className="couponBox">
@@ -263,7 +197,7 @@ export default function KampanyaUygula({ sepetTutari, onKampanyaUygula }: Kampan
 
       {uygulananKampanya ? (
         <div className="notice" role="status">
-          <span><b>{uygulananKampanya.kod || uygulananKampanya.ad}</b> uygulandı: −{formatPrice(indirimTutari)}</span>
+          <span><b>{uygulananKampanya.kod || uygulananKampanya.ad}</b> {uygulananIndirim > 0 ? <>uygulandı: <span className="whitespace-nowrap">−{formatPrice(uygulananIndirim)}</span></> : 'sepetinizin son hâlinde geçerli değil, indirim uygulanmadı.'}</span>
           <button onClick={kampanyaKaldir} type="button" aria-label="Kampanyayı kaldır" className="icon"><X size={18} aria-hidden="true" /></button>
         </div>
       ) : gosterimModu === 'liste' ? (
@@ -272,10 +206,10 @@ export default function KampanyaUygula({ sepetTutari, onKampanyaUygula }: Kampan
           : <>
             <p className="hint">Bir kampanya seçebilirsiniz.</p>
             {aktifKampanyalar.map((kampanya) => {
-              const uygunMu = sepetTutari >= kampanya.min_sepet_tutari;
-              return <button key={kampanya.id} type="button" className="couponPick" disabled={!uygunMu} onClick={() => kampanyaSecVeUygula(kampanya)}>
+              const { indirim, eksik, urunVar } = kampanyaSonucu(kampanya, satirlar);
+              return <button key={kampanya.id} type="button" className="couponPick" disabled={indirim <= 0} onClick={() => { setHata(''); onKampanyaSec(kampanya); }}>
                 <span><b>{kampanya.ad || kampanya.kod}</b><small>{kampanya.min_sepet_tutari > 0 && `En az ${formatPrice(kampanya.min_sepet_tutari)} sepet`}</small></span>
-                <em>{uygunMu ? `−${formatPrice(indirimHesapla(kampanya))}` : `${formatPrice(kampanya.min_sepet_tutari - sepetTutari)} daha ekleyin`}</em>
+                <em>{!urunVar ? 'Sepette uygun ürün yok' : eksik > 0 ? `${formatPrice(eksik)} daha ekleyin` : `−${formatPrice(indirim)}`}</em>
               </button>;
             })}
           </>
