@@ -21,8 +21,8 @@ function loadCsv() {
 test('bayi satış CSV UTF-8 BOM, Türkçe başlık ve Excel için noktalı virgül taşır', () => {
   const csv = loadCsv()([{
     satis_tarihi: '2026-09-26T12:00:00Z',
-    siparis_id: 'order-1', urun_adedi: 2, toplam_tutar: 1234.5,
-    bayi: { bayii_kodu: 'B-1', bayi_adi: 'Efsane Bayi' }
+    siparis_no: 'order-1', urun_cesidi: 2, toplam_tutar: 1234.5,
+    bayii_kodu: 'B-1', bayi_adi: 'Efsane Bayi'
   }])
   assert.ok(csv.startsWith('\uFEFF"Tarih";"Bayi Kodu";"Bayi Adı"'))
   assert.match(csv, /"Efsane Bayi";"order-1";"2";"1\.234,50"/)
@@ -32,8 +32,8 @@ test('bayi satış CSV UTF-8 BOM, Türkçe başlık ve Excel için noktalı virg
 test('CSV hücreleri formül, tırnak ve satır sonu enjeksiyonunu güvenle taşır', () => {
   const csv = loadCsv()([{
     satis_tarihi: '2026-09-26T12:00:00Z',
-    siparis_id: '=HYPERLINK("https://example.test")', urun_adedi: 1, toplam_tutar: 5,
-    bayi: { bayii_kodu: '+CMD', bayi_adi: 'Ali "Bayi"\nŞube' }
+    siparis_no: '=HYPERLINK("https://example.test")', urun_cesidi: 1, toplam_tutar: 5,
+    bayii_kodu: '+CMD', bayi_adi: 'Ali "Bayi"\nŞube'
   }])
   assert.match(csv, /"'\+CMD"/)
   assert.match(csv, /"Ali ""Bayi""\nŞube"/)

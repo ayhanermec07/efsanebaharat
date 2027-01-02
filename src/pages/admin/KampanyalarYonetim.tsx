@@ -1,12 +1,14 @@
 import { SiteImage } from '../../components/SiteImage'
 import { useState, useEffect } from 'react';
 import { supabase } from '../../lib/supabase';
-import { Plus, Edit, Trash2, Calendar, Tag, TrendingUp, Copy, Check, RefreshCw, Image as ImageIcon, Save } from 'lucide-react';
+import { Plus, Edit, Trash2, Calendar, Tag, TrendingUp, Ticket, Image as ImageIcon, Save } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { ImageUpload } from '../../components/ImageUpload';
 import KampanyaIstatistikleri from '../../components/admin/KampanyaIstatistikleri';
+import KampanyaKodlari from '../../components/admin/KampanyaKodlari';
 import { getImageUrl } from '../../utils/imageUtils';
 import { kampanyaBaslangici, kampanyaBitisi, kampanyaGunu } from '../../lib/campaign-discount';
+import { loadAdminProducts } from '../../lib/admin-product-list';
 import AccessibleModal from '../../components/admin/AccessibleModal';
 
 interface Kampanya {
@@ -30,27 +32,14 @@ interface Kampanya {
   anasayfada_goster?: boolean;
   sira_no?: number;
   banner_gorseli?: string;
-}
-
-interface KampanyaKodu {
-  id: string;
-  kampanya_id: string;
-  kod: string;
-  kullanildi: boolean;
-  kullanici_id: string | null;
-  kullanilma_tarihi: string | null;
-  created_at: string;
-  kampanya?: {
-    ad: string;
-    kod: string;
-  };
+  tek_kullanimlik?: boolean;
 }
 
 export default function KampanyalarYonetim() {
   const [kampanyalar, setKampanyalar] = useState<Kampanya[]>([]);
   const [yukleniyor, setYukleniyor] = useState(true);
   const [modalAcik, setModalAcik] = useState(false);
-  const [activeTab, setActiveTab] = useState<'kampanyalar' | 'istatistikler'>('kampanyalar');
+  const [activeTab, setActiveTab] = useState<'kampanyalar' | 'kodlar' | 'istatistikler'>('kampanyalar');
   const [formTab, setFormTab] = useState<'genel' | 'kosullar' | 'banner'>('genel');
   const [duzenlenecekKampanya, setDuzenlenecekKampanya] = useState<Kampanya | null>(null);
   // Eklentiler: Kategoriler, Markalar, Ürünler
@@ -77,7 +66,8 @@ export default function KampanyalarYonetim() {
     marka_id: '',
     anasayfada_goster: false,
     sira_no: 0,
-    banner_gorseli: ''
+    banner_gorseli: '',
+    tek_kullanimlik: false
   });
 
   useEffect(() => {
@@ -94,9 +84,8 @@ export default function KampanyalarYonetim() {
     const { data: markaData } = await supabase.from('markalar').select('*').order('marka_adi');
     if (markaData) setMarkalar(markaData);
 
-    // Ürünleri de şimdilik basit bir liste için çekelim (çok ürün varsa bu optimize edilmeli)
-    const { data: urunData } = await supabase.from('urunler').select('id, urun_adi, urun_kodu').eq('aktif_durum', true).order('urun_adi');
-    if (urunData) setUrunler(urunData);
+    // Ürünler 500'lük sayfalarla eksiksiz okunur; düz sorgu ilk 1000 üründe kesilirdi.
+    setUrunler((await loadAdminProducts().catch(() => [])).filter(urun => urun.aktif_durum));
   }
 
   const kampanyalariGetir = async () => {
@@ -147,7 +136,8 @@ export default function KampanyalarYonetim() {
         marka_id: kampanya.marka_id || '',
         anasayfada_goster: kampanya.anasayfada_goster || false,
         sira_no: kampanya.sira_no || 0,
-        banner_gorseli: kampanya.banner_gorseli || ''
+        banner_gorseli: kampanya.banner_gorseli || '',
+        tek_kullanimlik: kampanya.tek_kullanimlik || false
       });
     } else {
       setDuzenlenecekKampanya(null);
@@ -170,7 +160,8 @@ export default function KampanyalarYonetim() {
         marka_id: '',
         anasayfada_goster: false,
         sira_no: 0,
-        banner_gorseli: ''
+        banner_gorseli: '',
+        tek_kullanimlik: false
       });
     }
     setModalAcik(true);
@@ -214,7 +205,8 @@ export default function KampanyalarYonetim() {
         baslangic_tarihi: kampanyaBaslangici(formData.baslangic_tarihi),
         bitis_tarihi: kampanyaBitisi(formData.bitis_tarihi),
         kategori_id: formData.kapsam === 'kategori' ? formData.kategori_id : null,
-        marka_id: formData.kapsam === 'marka' ? formData.marka_id : null
+        marka_id: formData.kapsam === 'marka' ? formData.marka_id : null,
+        anasayfada_goster: formData.anasayfada_goster && !formData.tek_kullanimlik
       };
 
       let kampanyaId = '';
@@ -310,6 +302,16 @@ export default function KampanyalarYonetim() {
             Kampanyalar
           </button>
           <button
+            onClick={() => setActiveTab('kodlar')}
+            className={`min-h-10 shrink-0 flex items-center gap-2 px-4 py-2 rounded-lg transition-colors ${activeTab === 'kodlar'
+              ? 'bg-orange-100 text-orange-700 font-medium'
+              : 'text-gray-600 hover:bg-gray-100'
+              }`}
+          >
+            <Ticket className="w-4 h-4" />
+            Tek kullanımlık kodlar
+          </button>
+          <button
             onClick={() => setActiveTab('istatistikler')}
             className={`min-h-10 shrink-0 flex items-center gap-2 px-4 py-2 rounded-lg transition-colors ${activeTab === 'istatistikler'
               ? 'bg-orange-100 text-orange-700 font-medium'
@@ -324,6 +326,8 @@ export default function KampanyalarYonetim() {
 
       {activeTab === 'istatistikler' ? (
         <KampanyaIstatistikleri />
+      ) : activeTab === 'kodlar' ? (
+        <KampanyaKodlari kampanyalar={kampanyalar.filter(k => k.tek_kullanimlik)} />
       ) : (
         <>
           <div className="mb-4 flex flex-col gap-3 rounded-xl border border-orange-100 bg-orange-50/60 p-4 sm:flex-row sm:items-center sm:justify-between">
@@ -359,6 +363,9 @@ export default function KampanyalarYonetim() {
                       <span className={`px-2.5 py-0.5 rounded-full text-xs font-medium border ${kampanya.aktif ? 'bg-green-50 text-green-700 border-green-200' : 'bg-red-50 text-red-700 border-red-200'}`}>
                         {kampanya.aktif ? 'Aktif' : 'Pasif'}
                       </span>
+                      {kampanya.tek_kullanimlik && (
+                        <span className="rounded-full border border-amber-200 bg-amber-50 px-2.5 py-0.5 text-xs font-medium text-amber-900">Tek kullanımlık kodla</span>
+                      )}
                       {kampanya.anasayfada_goster && (
                         <span className="px-2.5 py-0.5 rounded-full text-xs font-medium bg-blue-50 text-blue-700 border border-blue-200 flex items-center gap-1">
                           <ImageIcon className="w-3 h-3" /> Ana Sayfa
@@ -557,6 +564,19 @@ export default function KampanyalarYonetim() {
                           </div>
                         </div>
                         
+                        <label className="block">
+                          <span className="block text-sm font-medium text-gray-700 mb-1">Kampanya nasıl kullanılır?</span>
+                          <select
+                            value={formData.tek_kullanimlik ? 'kod' : 'herkes'}
+                            onChange={(e) => setFormData({ ...formData, tek_kullanimlik: e.target.value === 'kod' })}
+                            className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-emerald-700 bg-white"
+                          >
+                            <option value="herkes">Sepette herkese görünür, kod birçok kez kullanılır</option>
+                            <option value="kod">Gizli: yalnız tek kullanımlık kodla açılır</option>
+                          </select>
+                          {formData.tek_kullanimlik && <span className="mt-1 block text-xs text-gray-600">Kaydettikten sonra “Tek kullanımlık kodlar” sekmesinde kod üretin. Kampanya sepette ve ana sayfada görünmez.</span>}
+                        </label>
+
                         <div className="flex justify-end pt-4">
                           <button type="button" onClick={() => setFormTab('kosullar')} className="px-4 py-2 bg-gray-100 text-gray-700 rounded-lg hover:bg-gray-200 transition-colors">İleri: Koşullar</button>
                         </div>
@@ -745,7 +765,7 @@ export default function KampanyalarYonetim() {
                           </label>
                         </div>
 
-                        <div className="p-5 bg-blue-50/50 rounded-lg border border-blue-100">
+                        {!formData.tek_kullanimlik && <div className="p-5 bg-blue-50/50 rounded-lg border border-blue-100">
                           <div className="flex items-center justify-between mb-4">
                             <div>
                               <h4 className="font-semibold text-gray-900 flex items-center gap-2">
@@ -816,7 +836,7 @@ export default function KampanyalarYonetim() {
                               </div>
                             </div>
                           )}
-                        </div>
+                        </div>}
 
                         <div className="flex justify-start pt-4">
                           <button type="button" onClick={() => setFormTab('kosullar')} className="px-4 py-2 text-gray-600 hover:text-gray-900 transition-colors">Geri</button>
@@ -838,228 +858,6 @@ export default function KampanyalarYonetim() {
           </AccessibleModal>
         </>
       )}
-    </div>
-  );
-}
-
-function KampanyaKodlari({ kampanyalar }: { kampanyalar: Kampanya[] }) {
-  const [kodlar, setKodlar] = useState<KampanyaKodu[]>([]);
-  const [yukleniyor, setYukleniyor] = useState(true);
-  const [secilenKampanya, setSecilenKampanya] = useState('');
-  const [adet, setAdet] = useState(1);
-  const [olusturuluyor, setOlusturuluyor] = useState(false);
-
-  useEffect(() => {
-    kodlariGetir();
-  }, []);
-
-  const kodlariGetir = async () => {
-    try {
-      setYukleniyor(true);
-      const { data, error } = await supabase
-        .from('kampanya_kodlari')
-        .select(`
-          *,
-          kampanya:kampanyalar(ad, kod)
-        `)
-        .order('created_at', { ascending: false });
-
-      if (error) throw error;
-      setKodlar(data || []);
-    } catch (error) {
-      console.error('Kodlar getirilemedi:', error);
-      toast.error('Kodlar yüklenirken hata oluştu');
-    } finally {
-      setYukleniyor(false);
-    }
-  };
-
-  const kodOlustur = async () => {
-    if (!secilenKampanya) {
-      toast.error('Lütfen bir kampanya seçin');
-      return;
-    }
-
-    try {
-      setOlusturuluyor(true);
-      const yeniKodlar = [];
-      const kampanya = kampanyalar.find(k => k.id === secilenKampanya);
-
-      if (!kampanya) return;
-
-      for (let i = 0; i < adet; i++) {
-        const randomStr = Math.random().toString(36).substring(2, 8).toUpperCase();
-        const kod = `${kampanya.kod}-${randomStr}`;
-
-        yeniKodlar.push({
-          kampanya_id: secilenKampanya,
-          kod: kod,
-          kullanildi: false
-        });
-      }
-
-      const { error } = await supabase
-        .from('kampanya_kodlari')
-        .insert(yeniKodlar);
-
-      if (error) throw error;
-
-      toast.success(`${adet} adet kod oluşturuldu`);
-      setAdet(1);
-      kodlariGetir();
-    } catch (error) {
-      console.error('Kod oluşturma hatası:', error);
-      toast.error('Kodlar oluşturulamadı');
-    } finally {
-      setOlusturuluyor(false);
-    }
-  };
-
-  const kopyala = (text: string) => {
-    navigator.clipboard.writeText(text);
-    toast.success('Kod kopyalandı');
-  };
-
-  const sil = async (id: string) => {
-    if (!confirm('Bu kodu silmek istediğinize emin misiniz?')) return;
-
-    try {
-      const { error } = await supabase
-        .from('kampanya_kodlari')
-        .delete()
-        .eq('id', id);
-
-      if (error) throw error;
-      toast.success('Kod silindi');
-      kodlariGetir();
-    } catch (error) {
-      console.error('Silme hatası:', error);
-      toast.error('Kod silinemedi');
-    }
-  };
-
-  return (
-    <div className="space-y-6">
-      <div className="bg-white p-6 rounded-lg shadow-sm border border-gray-200">
-        <h3 className="text-lg font-semibold text-gray-900 mb-4">Yeni Kod Oluştur</h3>
-        <div className="flex gap-4 items-end">
-          <div className="flex-1">
-            <label className="block text-sm font-medium text-gray-700 mb-1">
-              Kampanya Seçin
-            </label>
-            <select
-              value={secilenKampanya}
-              onChange={(e) => setSecilenKampanya(e.target.value)}
-              className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-emerald-700"
-            >
-              <option value="">Seçiniz...</option>
-              {kampanyalar.map(k => (
-                <option key={k.id} value={k.id}>{k.ad} ({k.kod})</option>
-              ))}
-            </select>
-          </div>
-          <div className="w-32">
-            <label className="block text-sm font-medium text-gray-700 mb-1">
-              Adet
-            </label>
-            <input
-              type="number"
-              value={adet}
-              onChange={(e) => setAdet(Math.max(1, parseInt(e.target.value)))}
-              min="1"
-              max="100"
-              className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-emerald-700"
-            />
-          </div>
-          <button
-            onClick={kodOlustur}
-            disabled={olusturuluyor || !secilenKampanya}
-            className="px-6 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700 disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2"
-          >
-            {olusturuluyor ? (
-              <div className="w-5 h-5 border-2 border-white border-t-transparent rounded-full animate-spin" />
-            ) : (
-              <Plus className="w-5 h-5" />
-            )}
-            Oluştur
-          </button>
-        </div>
-      </div>
-
-      <div className="bg-white rounded-lg shadow-sm overflow-x-auto border border-gray-200">
-        <div className="min-w-[680px] p-4 border-b border-gray-200 flex justify-between items-center bg-gray-50">
-          <h3 className="font-semibold text-gray-900">Oluşturulan Kodlar</h3>
-          <button
-            onClick={kodlariGetir}
-            className="p-2 text-gray-600 hover:text-gray-900 hover:bg-gray-200 rounded-lg transition-colors"
-            title="Yenile"
-          >
-            <RefreshCw className="w-4 h-4" />
-          </button>
-        </div>
-
-        {yukleniyor ? (
-          <div className="p-8 text-center">
-            <div className="inline-block w-8 h-8 border-4 border-orange-600 border-t-transparent rounded-full animate-spin" />
-            <p className="mt-2 text-gray-500">Kodlar yükleniyor...</p>
-          </div>
-        ) : kodlar.length === 0 ? (
-          <div className="p-8 text-center text-gray-500">
-            Henüz oluşturulmuş kod bulunmuyor.
-          </div>
-        ) : (
-          <table className="min-w-[680px] w-full divide-y divide-gray-200">
-            <thead className="bg-gray-50">
-              <tr>
-                <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Kod</th>
-                <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Kampanya</th>
-                <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Durum</th>
-                <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Oluşturulma</th>
-                <th className="px-6 py-3 text-right text-xs font-medium text-gray-500 uppercase">İşlemler</th>
-              </tr>
-            </thead>
-            <tbody className="bg-white divide-y divide-gray-200">
-              {kodlar.map((kod) => (
-                <tr key={kod.id} className="hover:bg-gray-50">
-                  <td className="px-6 py-4 whitespace-nowrap">
-                    <div className="flex items-center gap-2 group cursor-pointer" onClick={() => kopyala(kod.kod)}>
-                      <span className="font-mono font-semibold text-gray-900">{kod.kod}</span>
-                      <Copy className="w-3 h-3 text-gray-400 opacity-0 group-hover:opacity-100 transition-opacity" />
-                    </div>
-                  </td>
-                  <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-600">
-                    {kod.kampanya?.ad}
-                  </td>
-                  <td className="px-6 py-4 whitespace-nowrap">
-                    {kod.kullanildi ? (
-                      <span className="inline-flex items-center gap-1 px-2 py-1 text-xs rounded-full bg-gray-100 text-gray-600">
-                        <Check className="w-3 h-3" />
-                        Kullanıldı
-                      </span>
-                    ) : (
-                      <span className="inline-flex items-center gap-1 px-2 py-1 text-xs rounded-full bg-green-100 text-green-700">
-                        Aktif
-                      </span>
-                    )}
-                  </td>
-                  <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
-                    {new Date(kod.created_at).toLocaleDateString('tr-TR')}
-                  </td>
-                  <td className="px-6 py-4 whitespace-nowrap text-right text-sm font-medium">
-                    <button
-                      onClick={() => sil(kod.id)}
-                      className="text-red-600 hover:text-red-900"
-                      title="Sil"
-                    >
-                      <Trash2 className="w-4 h-4" />
-                    </button>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        )}
-      </div>
     </div>
   );
 }

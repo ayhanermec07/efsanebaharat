@@ -16,6 +16,8 @@ export interface Kampanya {
   kullanim_limiti: number | null
   kullanim_sayisi: number
   aktif: boolean
+  /** Listede görünmez; yalnız panelde üretilen tek kullanımlık kodla açılır. */
+  tek_kullanimlik?: boolean
   kapsam?: string | null
   kategori_id?: string | null
   marka_id?: string | null

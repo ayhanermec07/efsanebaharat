@@ -203,6 +203,7 @@ export default function Sepet() {
         const response=await invokePayment(attempt,paymentMethod,undefined,true)
         if(response.review_id&&response.expires_at&&response.snapshot){setReview({review_id:response.review_id,expires_at:response.expires_at,snapshot:response.snapshot});setReviewAccepted(false);return}
         if (response.error?.code === 'PRODUCT_UNAVAILABLE') { await satisDisiUyar(response.error.message); return }
+        if (response.error?.code === 'CAMPAIGN_CODE_USED') setUygulananKampanya(null)
         toast.error(response.error?.message||'Sipariş bilgileri alınamadı. Lütfen tekrar deneyin.');return
       }
       if(!reviewAccepted){toast.error('Sipariş bilgilerini okuyup teyit edin.');return}
@@ -238,6 +239,7 @@ export default function Sepet() {
         await satisDisiUyar(response.error?.message)
         return
       }
+      if (code === 'CAMPAIGN_CODE_USED') setUygulananKampanya(null)
       if (code === 'BAKIYE_YETERSIZ') { setReview(null); setReviewAccepted(false); await bakiye.yenile() }
       if (code === 'DELIVERY_CONTACT_REQUIRED') {
         toast.error('Ödemeden önce hesabınızda ad soyad, teslimat adresi ve telefon numarası girin.')

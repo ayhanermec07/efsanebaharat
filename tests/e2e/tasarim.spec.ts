@@ -14,6 +14,8 @@ const products = names.map((name, i) => ({ id: id(50 + i), urun_adi: name, kateg
   urun_gorselleri: i === 3 ? [] : [{ id: id(80 + i), urun_id: id(50 + i), gorsel_url: photo, sira_no: 0 }] }))
 const campaign = { id: id(5), kod: 'DENEME10', ad: 'Örnek kampanya', aktif: true, kapsam: 'kategori', kategori_id: id(1), indirim_tipi: 'yuzde', indirim_degeri: 10, min_sepet_tutari: 0, hedef_grup: 'hepsi',
   baslangic_tarihi: '2026-01-01T00:00:00Z', bitis_tarihi: '2099-01-01T00:00:00Z', aciklama: 'Baharatlarda geçerlidir.', anasayfada_goster: true }
+/** Listede görünmez; yalnız tek kullanımlık kodla açılır. */
+const gizli = { ...campaign, id: id(7), kod: 'GIZLI', ad: 'Gizli kampanya', kapsam: 'tum_urunler', kategori_id: null, tek_kullanimlik: true, anasayfada_goster: false }
 const order = { id: id(555), siparis_no: 'EB-ORNEK-000123', olusturma_tarihi: now, siparis_durumu: 'hazirlaniyor', payment_method: 'paytr', odeme_durumu: 'odendi', toplam_tutar: 425, kargo_durumu: 'kargoda',
   kargo_firmasi: 'aras', kargo_takip_no: '0000000001', adres: 'Örnek adres', telefon: '0500' }
 const bakiyeKampanya = { id: id(800), ad: 'Yılbaşı yüklemesi', alt_tutar: 1000, hediye_turu: 'tutar', hediye_degeri: 100, hedef: 'hepsi', baslangic: '2026-01-01T00:00:00Z', bitis: null, aktif: true }
@@ -36,6 +38,8 @@ const sent = new WeakMap<Page, Array<{ name: string; body: Record<string, unknow
 /** Yönetimden kaydedilen ana sayfa banner'ları ve satıştan kalkan ürünler. */
 const vitrins = new WeakMap<Page, any[]>()
 const offSale = new WeakMap<Page, string[]>()
+/** Yönetimde seçilen önerilen ürünler. */
+const picks = new WeakMap<Page, string[]>()
 type Cart = Array<{ id: string; stok_varyant_id: string; miktar: number }>
 
 test.beforeEach(async ({ page }) => {
@@ -84,6 +88,7 @@ test.beforeEach(async ({ page }) => {
     if (path.endsWith('/paytr-payment')) {
       const body = request.postDataJSON()
       sent.get(page)!.push({ name: 'odeme', body })
+      if (body.kampanyaKodu === 'GIZLI-YARIS') return route.fulfill({ status: 409, json: { error: { code: 'CAMPAIGN_CODE_USED', message: 'Bu kod daha önce kullanılmış.' } } })
       if (body.phase === 'preview') return json({ review_id: id(900), expires_at: '2099-01-01T00:00:00Z', snapshot: { version: '1', audience: 'b2c', currency: 'TRY', vat_included: true, payment_method: body.paymentMethod,
         seller: {}, buyer: { name: 'Örnek Müşteri', address: 'Örnek Mah. No: 1', phone: '0500 000 00 00' }, items: [], totals: { subtotal: 105, discount: 0, shipping_fee: 150, total: 255 }, documents: { 'on-bilgilendirme': 'Örnek ön bilgilendirme metni.', 'mesafeli-satis-sozlesmesi': 'Örnek sözleşme metni.' } } })
       cart.length = 0
@@ -107,7 +112,23 @@ test.beforeEach(async ({ page }) => {
     if (path.endsWith('/musteriler') && roles.get(page) === 'admin' && url.searchParams.has('musteri_tipi')) return json([bakiyeMusterisi, { ...bakiyeMusterisi, id: id(97), user_id: id(96), ad: 'Çok Uzun Adlı Baharat Kuruyemiş', soyad: 'Gıda Sanayi ve Dış Ticaret Limited Şirketi', musteri_tipi: 'xml_musteri' }])
     if (path.endsWith('/checkout_payment_settings')) return json({ havale_enabled: true, paytr_enabled: true, bank_name: 'Örnek Banka', account_name: 'Örnek Hesap', iban: 'TR330006100519786457841326', account_no: '' })
     if (path.endsWith('/bayiler')) return filter([{ id: id(300), kullanici_id: user.id, bayii_kodu: 'BAY000001', bayi_adi: 'Örnek Bayi', yetkili_kisi: 'Örnek Yetkili', email: 'bayi@example.test', aktif: true }])
-    if (path.endsWith('/bayi_satislari')) return filter([{ id: id(301), bayi_id: id(300), satis_tarihi: '2026-12-01', toplam_tutar: 1200, urun_adedi: 6 }])
+    if (path.endsWith('/rpc/bayi_satis_ozeti')) {
+      sent.get(page)!.push({ name: 'bayi_satis_ozeti', body: request.postDataJSON() })
+      return json({ toplam_tutar: 4200, siparis_sayisi: 3, bu_ay: 1200, satislar: [{ siparis_id: id(301), siparis_no: 'EB-BAYI-000000000301', bayi_id: id(300), bayii_kodu: 'BAY000001', bayi_adi: 'Çok Uzun Adlı Örnek Bayi Gıda Sanayi Ticaret', satis_tarihi: '2026-12-01T10:00:00Z', toplam_tutar: 1200, urun_cesidi: 6 }] })
+    }
+    if (path.endsWith('/rpc/urun_ziyareti_say')) { sent.get(page)!.push({ name: 'ziyaret', body: request.postDataJSON() }); return json(null) }
+    if (path.endsWith('/rpc/onerilen_urunleri_kaydet')) { const body = request.postDataJSON(); sent.get(page)!.push({ name: 'oneri', body }); picks.set(page, body.p_urun_ids); return json(null) }
+    if (path.endsWith('/onerilen_urunler')) return json((picks.get(page) || []).map((urun_id, index) => ({ id: id(600 + index), urun_id, goruntuleme_sirasi: index + 1, manuel_secim: true })))
+    if (path.endsWith('/dashboard-data')) return json({ data: { stats: { toplamUrun: 6, toplamSiparis: 2, toplamMusteri: 3, toplamGelir: 300, bekleyenSorular: 0, aktifKampanyalar: 1, aktifBayiler: 1, kargoBekleyen: 0, bannerSayisi: 3, onerilenUrunler: 2 },
+      enCokSatanlar: [{ urun_adi: 'Kimyon', toplam_satis: 4 }], enCokZiyaretEdilen: [{ urun_adi: 'Sumak', ziyaret_sayisi: 12 }, { urun_adi: 'Zerdeçal Toz', ziyaret_sayisi: 7 }], gunlukSatislar: [], aylikSatislar: [] } })
+    if (path.endsWith('/rpc/validate_campaign_code')) {
+      const kod = request.postDataJSON().p_kod
+      return json(kod.startsWith('GIZLI-') ? [{ kampanya_id: gizli.id, kod, kullanildi: kod === 'GIZLI-ESKI', kampanya_data: gizli }] : [])
+    }
+    if (path.endsWith('/kampanya_kodlari')) {
+      if (request.method() !== 'GET') { sent.get(page)!.push({ name: `${request.method()} kod`, body: request.postDataJSON() }); return json([{ id: id(901) }]) }
+      return json([{ id: id(901), kampanya_id: gizli.id, kod: 'GIZLI-ABCDEFGH', kullanildi: false, created_at: now, siparis: null }, { id: id(902), kampanya_id: gizli.id, kod: 'GIZLI-JKLMNPQR', kullanildi: true, created_at: now, siparis: { siparis_no: 'EB-1', odeme_durumu: 'odendi' } }])
+    }
     if (path.endsWith('/tarifler')) {
       if (request.method() !== 'GET') { sent.get(page)!.push({ name: `${request.method()} tarifler`, body: request.postDataJSON() || { id: url.searchParams.get('id') } }); return json([{ id: id(900) }]) }
       const tagged = url.searchParams.get('malzemeler')?.match(/[0-9a-f-]{36}/)?.[0]
@@ -123,7 +144,7 @@ test.beforeEach(async ({ page }) => {
     if (path.endsWith('/kategoriler')) return filter(categories)
     if (path.endsWith('/kampanyalar')) {
       if (!['GET', 'HEAD'].includes(request.method())) { sent.get(page)!.push({ name: `${request.method()} kampanyalar`, body: [request.postDataJSON()].flat()[0] }); return json({ id: id(6) }) }
-      return filter([campaign])
+      return filter(roles.get(page) === 'admin' ? [campaign, gizli] : [campaign])
     }
     if (path.endsWith('/siparisler')) return filter([sent.get(page)!.some(call => call.name === 'odeme') ? { ...order, payment_method: 'havale', odeme_durumu: 'bekliyor', bank_details: { bank_name: 'Örnek Banka', account_name: 'Örnek Hesap', iban: 'TR330006100519786457841326' } } : order])
     if (path.endsWith('/siparis_urunleri')) return filter([{ id: id(556), siparis_id: order.id, urun_id: id(50), miktar: 2, birim_turu: '250 gr', birim_fiyat: 100, toplam_fiyat: 200 }])
@@ -348,6 +369,124 @@ test('kampanya sepette yalnız kapsamındaki ürüne uygulanır, koşul bozulunc
   await expect(page.getByText('Sepette uygun ürün yok')).toBeVisible()
   await audit(page)
   expect(errors.get(page)).toEqual([])
+})
+
+test('tek kullanımlık kod sepette uygulanır, kullanılmış kod reddedilir, sipariş girilen kodu taşır', async ({ page }) => {
+  await signIn(page)
+  await page.goto('/urunler')
+  await page.locator(`[data-product="${id(55)}"]`).getByRole('button', { name: 'Sumak sepete ekle' }).click()
+  await expect(page.locator(`[data-product="${id(55)}"]`).getByText('1 adet')).toBeVisible()
+  await page.goto('/sepet')
+  await expect(page.getByText('Gizli kampanya')).toHaveCount(0)
+  const code = async (value: string) => { await page.getByRole('button', { name: 'Kod gir' }).click(); await page.getByLabel('Kampanya kodu').fill(value); await page.getByRole('button', { name: 'Uygula' }).click() }
+  const pay = () => page.getByRole('button', { name: /incele|devam|sipariş/i }).last().click()
+  const last = () => sent.get(page)!.filter(call => call.name === 'odeme').at(-1)?.body.kampanyaKodu
+  await code('gizli-eski')
+  await expect(page.getByText(/daha önce kullanılmış/)).toBeVisible()
+  await code('gizli-abc')
+  await expect(page.getByText(/GIZLI-ABC uygulandı/)).toBeVisible()
+  await audit(page)
+  await pay()
+  await expect.poll(last).toBe('GIZLI-ABC')
+  await page.getByRole('button', { name: 'Kampanyayı kaldır' }).click()
+  await code('gizli-yaris')
+  await expect(page.getByText(/GIZLI-YARIS uygulandı/)).toBeVisible()
+  await pay()
+  await expect.poll(last).toBe('GIZLI-YARIS')
+  await expect(page.getByText(/GIZLI-YARIS uygulandı/)).toHaveCount(0)
+  expect(errors.get(page)!.filter(text => !text.includes('409'))).toEqual([])
+})
+
+test('yönetici gizli kampanya açar ve tek kullanımlık kod üretir', async ({ page }, testInfo) => {
+  await signIn(page, 'admin')
+  await page.goto('/admin/kampanyalar')
+  await expect(page.getByText('Tek kullanımlık kodla', { exact: true })).toBeVisible()
+  await audit(page)
+  await page.getByRole('button', { name: /Yeni Kampanya/i }).click()
+  const dialog = page.getByRole('dialog')
+  await dialog.locator('input[type="text"]').nth(0).fill('OZEL')
+  await dialog.locator('input[type="text"]').nth(1).fill('Özel')
+  await dialog.locator('input[type="number"]').first().fill('15')
+  await dialog.getByLabel('Kampanya nasıl kullanılır?').selectOption('kod')
+  await dialog.getByRole('button', { name: /İleri/ }).click()
+  await dialog.locator('input[type="date"]').nth(0).fill('2027-01-05')
+  await dialog.locator('input[type="date"]').nth(1).fill('2027-01-10')
+  await dialog.getByRole('button', { name: /İleri/ }).click()
+  await expect(dialog.getByText('Ana Sayfada Göster')).toHaveCount(0)
+  await dialog.getByRole('button', { name: /Oluştur/ }).click()
+  await expect.poll(() => sent.get(page)!.find(call => call.name === 'POST kampanyalar')?.body).toMatchObject({ kod: 'OZEL', tek_kullanimlik: true, anasayfada_goster: false })
+  await page.getByRole('button', { name: 'Tek kullanımlık kodlar' }).click()
+  await expect(page.getByText('1 kullanılabilir, 1 kullanılmış')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'GIZLI-JKLMNPQR kodunu sil' })).toHaveCount(0)
+  await audit(page)
+  await page.screenshot({ path: testInfo.outputPath('kodlar.png'), fullPage: true })
+  await page.getByLabel('Adet').fill('3')
+  await page.getByRole('button', { name: 'Kod üret' }).click()
+  await expect.poll(() => sent.get(page)!.find(call => call.name === 'POST kod')?.body.length).toBe(3)
+  const codes = sent.get(page)!.find(call => call.name === 'POST kod')!.body.map((row: { kod: string }) => row.kod)
+  expect(new Set(codes).size).toBe(3)
+  for (const code of codes) expect(code).toMatch(/^GIZLI-[A-HJ-NP-Z2-9]{8}$/)
+  expect(errors.get(page)).toEqual([])
+})
+
+test('yönetici önerilen ürünleri seçer, sıralar; ana sayfadaki raf bu sırayı kullanır', async ({ page }, testInfo) => {
+  await signIn(page, 'admin')
+  await page.goto('/admin')
+  await expect(page.getByRole('heading', { name: /En Çok Ziyaret Edilen/ })).toBeVisible()
+  await expect(page.locator('main a[href="/admin/vitrin"]')).toHaveCount(1)
+  await audit(page)
+  await page.screenshot({ path: testInfo.outputPath('panel.png'), fullPage: true })
+  await page.locator('main a[href="/admin/onerilen-urunler"]').click()
+  await expect(page.getByText(/Henüz ürün seçilmedi/)).toBeVisible()
+  const last = () => sent.get(page)!.filter(call => call.name === 'oneri').at(-1)?.body.p_urun_ids
+  for (const name of ['Sumak', 'Zerdeçal']) {
+    await page.getByLabel('Ürün ara').fill(name)
+    await page.locator('main li button').filter({ hasText: name }).first().click()
+    await expect(page.locator('main ol li').filter({ hasText: name })).toBeVisible()
+  }
+  expect(last()).toEqual([id(55), id(51)])
+  await page.getByRole('button', { name: /Zerdeçal.* yukarı taşı/ }).click()
+  await expect.poll(last).toEqual([id(51), id(55)])
+  await audit(page)
+  await page.screenshot({ path: testInfo.outputPath('onerilen.png'), fullPage: true })
+  await page.goto('/')
+  const shelf = page.locator('section[aria-labelledby="one-cikanlar"] [data-product]')
+  await expect(shelf.nth(0)).toHaveAttribute('data-product', id(51))
+  await expect(shelf.nth(1)).toHaveAttribute('data-product', id(55))
+  await expect(shelf).toHaveCount(4)
+  await page.goto('/admin/onerilen-urunler')
+  await page.getByRole('button', { name: /Zerdeçal.* listeden çıkar/ }).click()
+  await expect.poll(last).toEqual([id(55)])
+  expect(errors.get(page)).toEqual([])
+})
+
+test('bayi satışları paneli süzülür, ayarlarda yalnız kullanılan alanlar kalır', async ({ page }, testInfo) => {
+  await signIn(page, 'admin')
+  await page.goto('/admin/bayi-satislari')
+  await expect(page.getByText('EB-BAYI-000000000301')).toBeVisible()
+  await page.getByLabel('Son gün (dahil)').fill('2026-12-31')
+  await expect.poll(() => sent.get(page)!.filter(call => call.name === 'bayi_satis_ozeti').at(-1)?.body).toMatchObject({ p_bitis: '2026-12-31', p_bayi_id: null })
+  await expect(page.getByText('EB-BAYI-000000000301')).toBeVisible()
+  await audit(page)
+  await page.screenshot({ path: testInfo.outputPath('bayi-satislari.png'), fullPage: true })
+  await page.goto('/admin/ayarlar')
+  await expect(page.getByLabel('Site adı')).toBeVisible()
+  await expect(page.getByLabel('Footer açıklaması')).toHaveCount(0)
+  await page.getByLabel('Site adı').fill('Efsane')
+  await page.getByRole('button', { name: 'Site Bilgilerini Kaydet' }).click()
+  await expect.poll(() => sent.get(page)!.find(call => call.name === 'site_settings')?.body.setting_value).toEqual({ siteName: 'Efsane' })
+  expect(errors.get(page)).toEqual([])
+})
+
+test('ürün ziyareti kişi bilgisi olmadan bir kez sayılır, yönetici sayılmaz', async ({ page }) => {
+  const visits = () => sent.get(page)!.filter(call => call.name === 'ziyaret').map(call => call.body)
+  await page.goto(`/urun/${id(55)}`)
+  await expect.poll(visits).toEqual([{ p_urun_id: id(55) }])
+  await signIn(page, 'admin')
+  await page.goto(`/urun/${id(51)}`)
+  await expect(page.getByRole('heading', { level: 1 })).toContainText('Zerdeçal')
+  await page.waitForLoadState('networkidle')
+  expect(visits()).toHaveLength(1)
 })
 
 test('yönetici kampanyası son günün sonuna kadar kaydedilir ve kapsam seçimi ister', async ({ page }) => {

@@ -7,7 +7,7 @@ import { supabase } from '../../lib/supabase'
 import '../../styles/yonetim.css'
 import {
   LayoutDashboard,
-  Package,
+  Package, Star,
   FolderTree,
   Tag,
   ShoppingCart,
@@ -116,6 +116,7 @@ export default function AdminLayout() {
       { path: '/admin/stok-azalan', icon: AlertTriangle, label: 'Azalan Stok' },
       { path: '/admin/kampanyalar', icon: Megaphone, label: 'Kampanyalar' },
       { path: '/admin/vitrin', icon: GalleryHorizontal, label: 'Ana Sayfa Banner' },
+      { path: '/admin/onerilen-urunler', icon: Star, label: 'Önerilen Ürünler' },
       { path: '/admin/tarifler', icon: BookOpen, label: 'Tarifler' }
     ] },
     { label: 'Sipariş', items: [

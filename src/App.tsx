@@ -39,6 +39,7 @@ const AdminKategoriler = lazy(() => import('./pages/admin/Kategoriler'))
 const AdminMarkalar = lazy(() => import('./pages/admin/Markalar'))
 const AdminTarifler = lazy(() => import('./pages/admin/Tarifler'))
 const AdminVitrin = lazy(() => import('./pages/admin/Vitrin'))
+const AdminOnerilenUrunler = lazy(() => import('./pages/admin/OnerilenUrunler'))
 const AdminSiparisler = lazy(() => import('./pages/admin/Siparisler'))
 const AdminKargo = lazy(() => import('./pages/admin/Kargo'))
 const AdminBayiler = lazy(() => import('./pages/admin/Bayiler'))
@@ -113,6 +114,7 @@ function App() {
                 <Route path="markalar" element={<AdminMarkalar />} />
                 <Route path="tarifler" element={<AdminTarifler />} />
                 <Route path="vitrin" element={<AdminVitrin />} />
+                <Route path="onerilen-urunler" element={<AdminOnerilenUrunler />} />
                 <Route path="siparisler" element={<AdminSiparisler />} />
                 <Route path="kargo" element={<AdminKargo />} />
                 <Route path="bayiler" element={<AdminBayiler />} />

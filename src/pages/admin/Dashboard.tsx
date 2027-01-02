@@ -150,10 +150,10 @@ export default function Dashboard() {
   const quickAccessCards: QuickAccessCard[] = [
     { title: 'Ürünler', value: stats.toplamUrun, icon: Package, color: 'blue', link: '/admin/urunler' },
     { title: 'Müşteriler', value: stats.toplamMusteri, icon: Users, color: 'purple', link: '/admin/musteriler' },
-    { title: 'Kampanyalar', value: stats.aktifKampanyalar, icon: Megaphone, color: 'purple', link: '/admin/kampanyalar' },
-    { title: 'Bannerlar', value: stats.bannerSayisi, icon: Image, color: 'pink', link: '/admin/bannerlar' },
-    { title: 'Önerilen Ürünler', value: stats.onerilenUrunler, icon: Star, color: 'yellow', link: '/admin/urunler' },
-    { title: 'Bayiler', value: stats.aktifBayiler, icon: Store, color: 'indigo', link: '/admin/bayiler' },
+    { title: 'Aktif Kampanyalar', value: stats.aktifKampanyalar, icon: Megaphone, color: 'purple', link: '/admin/kampanyalar' },
+    { title: 'Bannerlar', value: stats.bannerSayisi, icon: Image, color: 'pink', link: '/admin/vitrin' },
+    { title: 'Önerilen Ürünler', value: stats.onerilenUrunler, icon: Star, color: 'yellow', link: '/admin/onerilen-urunler' },
+    { title: 'Aktif Bayiler', value: stats.aktifBayiler, icon: Store, color: 'indigo', link: '/admin/bayiler' },
     { title: 'Siparişler', value: stats.toplamSiparis, icon: ShoppingCart, color: 'green', link: '/admin/siparisler' }
   ]
 
@@ -305,7 +305,7 @@ export default function Dashboard() {
           {/* En Çok Ziyaret Edilen Ürünler */}
           <div className="bg-white rounded-lg shadow-sm p-6">
             <div className="flex items-center justify-between mb-6">
-              <h2 className="text-xl font-semibold text-gray-900">En Çok Ziyaret Edilen</h2>
+              <h2 className="text-xl font-semibold text-gray-900">En Çok Ziyaret Edilen <span className="text-sm font-normal text-gray-600">· son {period} gün</span></h2>
             </div>
             {dashboardData?.enCokZiyaretEdilen && dashboardData.enCokZiyaretEdilen.length > 0 ? (
               <ResponsiveContainer width="100%" height={300}>
@@ -323,7 +323,7 @@ export default function Dashboard() {
               </ResponsiveContainer>
             ) : (
               <div className="h-[300px] flex items-center justify-center text-gray-500">
-                Henüz ziyaret verisi bulunmuyor
+                Son {period} günde ziyaret kaydı yok
               </div>
             )}
           </div>

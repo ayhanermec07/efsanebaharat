@@ -17,6 +17,7 @@ import Quantity from '../components/Quantity'
 import Shelf from '../components/Shelf'
 import AccessibleModal from '../components/admin/AccessibleModal'
 import { MOTIF_SIZES, type MotifName } from '../lib/motif-sizes'
+import { ziyaretiSay } from '../lib/product-visit'
 import { loadProductRecipes } from '../lib/recipes'
 import type { RecipeCard } from '../lib/recipe'
 import { useStockStatus } from '../lib/stock-status'
@@ -48,7 +49,7 @@ export default function UrunDetay() {
   const location = useLocation()
   const navigate = useNavigate()
   const { sepeteEkle } = useSepet()
-  const { user, isAdmin, musteriData, grupIskontoOrani, ozelIskontoOrani } = useAuth()
+  const { user, isAdmin, loading: authLoading, musteriData, grupIskontoOrani, ozelIskontoOrani } = useAuth()
   const fiyatGorunur = canSeePrices({ isAdmin, musteriTipi: musteriData?.musteri_tipi })
   const kargoBilgisi = shippingSummary(useShippingInfo())
   const [urun, setUrun] = useState<any>(null)
@@ -172,6 +173,7 @@ export default function UrunDetay() {
   const publicInStock = publicStockId ? status.inStock : undefined
   const [tarifler, setTarifler] = useState<RecipeCard[]>([])
   const tarifUrunId: string | undefined = urun?.id
+  useEffect(() => { if (tarifUrunId && !authLoading && !isAdmin) ziyaretiSay(tarifUrunId) }, [tarifUrunId, authLoading, isAdmin])
   useEffect(() => {
     let active = true
     setTarifler([])

@@ -18,13 +18,12 @@ import { formatPrice } from '../lib/currency'
 import { homeCampaignAudience, homeCampaignSlides, type CampaignSlide } from '../lib/home-campaigns'
 import { categoryPathMap, displayName } from '../lib/seo-paths.mjs'
 import { freeShippingLabel, useShippingInfo } from '../lib/shipping'
-import { loadBestsellers } from '../lib/storefront-products'
+import { HOME_SHELF as SHELF, loadBestsellers, loadRecommended } from '../lib/storefront-products'
 import { publicSupabase } from '../lib/supabase'
 import { useCategories } from '../lib/use-categories'
 import { visibleSlides } from '../lib/vitrin'
 import { getImageUrl } from '../utils/imageUtils'
 
-const SHELF = 4
 // Şeritte önce bu kategoriler, bulunmayanların yerine sıradaki ana kategoriler gösterilir.
 const RIBBON: Array<[string, string?]> = [['baharatlar'], ['bitkisel yağlar'], ['şekerleme ve lokum', 'Lokum'], ['bitki çayları'], ['sabunlar', 'Sabun'], ['sirkeler']]
 
@@ -48,10 +47,13 @@ export default function AnaSayfa() {
     let active = true
     setLoading(true)
     setFailed(false)
-    loadPublicCatalog({ limit: 24, sirala: 'yeni', meta: true }).then(page => {
+    const recommended = loadRecommended(SHELF, customerType).catch(error => { console.error('Önerilen ürünler yüklenemedi:', error); return [] })
+    Promise.all([loadPublicCatalog({ limit: 24, sirala: 'yeni', meta: true }), recommended]).then(([page, picked]) => {
       if (!active) return
       const photographed = page.urunler.filter(product => product.ana_gorsel_url || product.urun_gorselleri.length)
-      setFeatured([...photographed, ...page.urunler.filter(product => !photographed.includes(product))].slice(0, SHELF))
+      // Önce panelden seçilenler, eksik kalan yerlere en yeni ürünler.
+      const rest = [...photographed, ...page.urunler.filter(product => !photographed.includes(product))].filter(product => !picked.some(row => row.id === product.id))
+      setFeatured([...picked, ...rest].slice(0, SHELF))
       setBrands(page.markalar || [])
     }).catch(error => {
       console.error('Veri yükleme hatası:', error)

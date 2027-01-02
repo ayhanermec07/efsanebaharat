@@ -63,5 +63,5 @@ export default function BayiPanel() {
 const CARDS: Array<{ to: string; title: string; text: string; icon: typeof Package; motif: MotifName }> = [
   { to: '/urunler', title: 'Ürünleri incele', text: 'Satış seçeneklerini görün ve sepete ekleyin.', icon: ShoppingBag, motif: 'color-upper' },
   { to: '/hesabim', title: 'Siparişlerim', text: 'Sipariş geçmişi ve teslimat bilgileri.', icon: Package, motif: 'oil-upper' },
-  { to: '/bayi-dashboard', title: 'Satış özeti', text: 'Son satış kayıtlarınız ve toplamları.', icon: TrendingUp, motif: 'delight-upper' },
+  { to: '/bayi-dashboard', title: 'Satış özeti', text: 'Ödenmiş siparişlerinizin toplamları.', icon: TrendingUp, motif: 'delight-upper' },
 ]

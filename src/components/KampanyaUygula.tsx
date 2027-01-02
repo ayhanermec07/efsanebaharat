@@ -46,8 +46,8 @@ export default function KampanyaUygula({ satirlar, kampanya: uygulananKampanya, 
       const { data, error } = await query;
 
       if (!error && data) {
-        const uygunKampanyalar = data.filter(k =>
-          !k.kullanim_limiti || k.kullanim_sayisi < k.kullanim_limiti
+        const uygunKampanyalar = data.filter(k => !k.tek_kullanimlik &&
+          (!k.kullanim_limiti || k.kullanim_sayisi < k.kullanim_limiti)
         );
         setAktifKampanyalar(await kapsamlariYukle(supabase, uygunKampanyalar));
       }
@@ -79,11 +79,12 @@ export default function KampanyaUygula({ satirlar, kampanya: uygulananKampanya, 
         // Tek kullanımlık kod bulundu
         const kodBilgisi = kodData[0];
         if (kodBilgisi.kullanildi) {
-          setHata('Bu kampanya kodu daha önce kullanılmış');
+          setHata('Bu kod daha önce kullanılmış veya tamamlanmamış bir ödeme için ayrılmış');
           setYukleniyor(false);
           return;
         }
-        kampanya = kodBilgisi.kampanya_data;
+        // Siparişe kampanyanın ana kodu değil, müşterinin girdiği kod gider.
+        kampanya = { ...kodBilgisi.kampanya_data, kod: kodBilgisi.kod };
       } else {
         // Normal kampanya kodu kontrolü
         const { data: normalKampanya, error: kampanyaError } = await supabase
@@ -103,11 +104,12 @@ export default function KampanyaUygula({ satirlar, kampanya: uygulananKampanya, 
           setYukleniyor(false);
           return;
         }
-        kampanya = normalKampanya;
+        // Ana kod listede görünmez, yalnız yönetici okuyabilir; müşteri kodu değildir.
+        kampanya = normalKampanya.tek_kullanimlik ? null : normalKampanya;
       }
 
-      if (!kampanya) {
-        setHata('Kampanya bulunamadı');
+      if (!kampanya?.aktif) {
+        setHata('Bu kod şu anda geçerli değil');
         setYukleniyor(false);
         return;
       }

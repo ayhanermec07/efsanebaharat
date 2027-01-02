@@ -32,7 +32,6 @@ export default function Kategoriler() {
     ust_kategori_id: null as string | null,
     sira_no: 0,
     aktif_durum: true,
-    gorsel_url: '',
     banner_desktop_url: '',
     banner_mobile_url: '',
     urun_detay_temasi: null as string | null,
@@ -163,7 +162,6 @@ export default function Kategoriler() {
       ust_kategori_id: kategori.ust_kategori_id,
       sira_no: kategori.sira_no || 0,
       aktif_durum: kategori.aktif_durum,
-      gorsel_url: kategori.gorsel_url || '',
       banner_desktop_url: kategori.banner_desktop_url || '',
       banner_mobile_url: kategori.banner_mobile_url || '',
       urun_detay_temasi: kategori.urun_detay_temasi ?? null,
@@ -180,7 +178,6 @@ export default function Kategoriler() {
       ust_kategori_id: null,
       sira_no: 0,
       aktif_durum: true,
-      gorsel_url: '',
       banner_desktop_url: '',
       banner_mobile_url: '',
       urun_detay_temasi: null,
@@ -347,17 +344,6 @@ export default function Kategoriler() {
                     className="w-full px-4 py-2 border rounded-lg focus:ring-2 focus:ring-emerald-700"
                   />
                   <p className="text-xs text-gray-500 mt-1">0-999 arası bir sayı girin</p>
-                </div>
-
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-2">Kategori Görseli</label>
-                  <ImageUpload
-                    maxFiles={1}
-                    bucketName="kategori-gorselleri"
-                    onUploadComplete={(urls) => setFormData(current => ({ ...current, gorsel_url: urls[0] || '' }))}
-                    existingImages={formData.gorsel_url ? [formData.gorsel_url] : []}
-                    maxSizeMB={8}
-                  />
                 </div>
 
                 {(['banner_desktop_url', 'banner_mobile_url'] as const).map(field => <section key={field} aria-label={field === 'banner_desktop_url' ? 'Masaüstü banner' : 'Mobil banner'} className="min-w-0 space-y-2">

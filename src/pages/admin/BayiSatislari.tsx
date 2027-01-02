@@ -1,395 +1,92 @@
-import { useEffect, useState, useCallback } from 'react'
-import { supabase } from '../../lib/supabase'
-import { formatPrice } from '../../lib/currency'
-import { BarChart3, Download, Calendar, Filter, TrendingUp, DollarSign, Package } from 'lucide-react'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { Download, RotateCcw } from 'lucide-react'
 import toast from 'react-hot-toast'
+import { loadBayiSatislari, type BayiSatisOzeti } from '../../lib/bayi-satis'
+import { formatPrice } from '../../lib/currency'
 import { dealerSalesCsv } from '../../lib/dealer-sales-csv'
+import { supabase } from '../../lib/supabase'
 
-interface Bayi {
-  id: string
-  bayii_kodu: string
-  bayi_adi: string
-}
-
-interface Kategori {
-  id: string
-  ad: string
-}
-
-interface Satis {
-  id: string
-  bayi_id: string
-  siparis_id: string
-  satis_tarihi: string
-  toplam_tutar: number
-  urun_adedi: number
-  bayi?: {
-    bayii_kodu: string
-    bayi_adi: string
-  }
-}
-
-interface Stats {
-  toplamSatis: number
-  toplamSiparis: number
-  toplamUrunAdedi: number
-}
+type Bayi = { id: string; bayii_kodu: string; bayi_adi: string; aktif: boolean }
+const GOSTERILEN = 200
+const field = 'min-h-11 w-full min-w-0 rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm'
+const button = 'inline-flex min-h-11 flex-1 items-center justify-center gap-2 rounded-lg px-4 text-sm disabled:opacity-50'
+const gun = (value: string) => new Date(value).toLocaleDateString('tr-TR', { timeZone: 'Europe/Istanbul' })
 
 export default function AdminBayiSatislari() {
   const [bayiler, setBayiler] = useState<Bayi[]>([])
-  const [kategoriler, setKategoriler] = useState<Kategori[]>([])
-  const [satislar, setSatislar] = useState<Satis[]>([])
-  const [loading, setLoading] = useState(true)
-  const [stats, setStats] = useState<Stats>({
-    toplamSatis: 0,
-    toplamSiparis: 0,
-    toplamUrunAdedi: 0
-  })
-
-  // Filtreler
-  const [selectedBayi, setSelectedBayi] = useState<string>('all')
-  const [selectedKategori, setSelectedKategori] = useState<string>('all')
-  const [startDate, setStartDate] = useState<string>('')
-  const [endDate, setEndDate] = useState<string>('')
-
-  const loadSatislar = useCallback(async () => {
-    try {
-      let query = supabase
-        .from('bayi_satislari')
-        .select('*')
-        .order('satis_tarihi', { ascending: false })
-
-      if (selectedBayi !== 'all') {
-        query = query.eq('bayi_id', selectedBayi)
-      }
-
-      if (selectedKategori !== 'all') {
-        query = query.eq('kategori_id', selectedKategori)
-      }
-
-      if (startDate) {
-        query = query.gte('satis_tarihi', startDate)
-      }
-      if (endDate) {
-        query = query.lte('satis_tarihi', endDate)
-      }
-
-      const { data: satislarData, error: satislarError } = await query
-      if (satislarError) throw satislarError
-
-      const satislarWithBayi = await Promise.all(
-        (satislarData || []).map(async (satis) => {
-          const { data: bayiData } = await supabase
-            .from('bayiler')
-            .select('bayii_kodu, bayi_adi')
-            .eq('id', satis.bayi_id)
-            .single()
-
-          return {
-            ...satis,
-            bayi: bayiData || undefined
-          }
-        })
-      )
-
-      setSatislar(satislarWithBayi)
-
-      const toplamSatis = satislarWithBayi.reduce((sum, s) => sum + Number(s.toplam_tutar || 0), 0)
-      const toplamUrunAdedi = satislarWithBayi.reduce((sum, s) => sum + Number(s.urun_adedi || 0), 0)
-
-      setStats({
-        toplamSatis,
-        toplamSiparis: satislarWithBayi.length,
-        toplamUrunAdedi
-      })
-    } catch (error: any) {
-      console.error('Satışlar yüklenemedi:', error)
-      toast.error('Satışlar yüklenemedi')
-      setSatislar([])
-    }
-  }, [endDate, selectedBayi, selectedKategori, startDate])
-
-  const loadInitialData = useCallback(async () => {
-    try {
-      setLoading(true)
-
-      const { data: bayilerData, error: bayilerError } = await supabase
-        .from('bayiler')
-        .select('id, bayii_kodu, bayi_adi')
-        .eq('aktif', true)
-        .order('bayi_adi')
-
-      if (bayilerError) {
-        console.error('Bayiler yükleme hatası:', bayilerError)
-      }
-      setBayiler(bayilerData || [])
-
-      const { data: kategorilerData, error: kategorilerError } = await supabase
-        .from('kategoriler')
-        .select('id, kategori_adi')
-        .order('kategori_adi')
-
-      if (kategorilerError) {
-        console.error('Kategoriler yükleme hatası:', kategorilerError)
-      }
-
-      setKategoriler((kategorilerData || []).map(k => ({
-        id: k.id,
-        ad: k.kategori_adi
-      })))
-
-      await loadSatislar()
-    } catch (error: any) {
-      console.error('Veri yükleme hatası:', error)
-      toast.error('Veriler yüklenemedi')
-    } finally {
-      setLoading(false)
-    }
-  }, [loadSatislar])
+  const [bayiId, setBayiId] = useState('')
+  const [baslangic, setBaslangic] = useState('')
+  const [bitis, setBitis] = useState('')
+  const [ozet, setOzet] = useState<BayiSatisOzeti | null>(null)
+  const [durum, setDurum] = useState<'loading' | 'ready' | 'error'>('loading')
+  const istek = useRef(0)
 
   useEffect(() => {
-    loadInitialData()
-  }, [loadInitialData])
-
-  useEffect(() => {
-    if (!loading) {
-      loadSatislar()
+    void supabase.from('bayiler').select('id, bayii_kodu, bayi_adi, aktif').order('bayi_adi').then(({ data, error }) => {
+      if (error) toast.error('Bayi listesi yüklenemedi')
+      setBayiler(data || [])
+    })
+  }, [])
+  const yukle = useCallback(async () => {
+    const sira = ++istek.current
+    setDurum('loading')
+    try {
+      const sonuc = await loadBayiSatislari({ bayiId, baslangic, bitis })
+      if (sira !== istek.current) return
+      setOzet(sonuc)
+      setDurum('ready')
+    } catch (error) {
+      console.error('Bayi satışları yüklenemedi:', error)
+      if (sira === istek.current) setDurum('error')
     }
-  }, [loading, loadSatislar])
+  }, [bayiId, baslangic, bitis])
+  useEffect(() => { void yukle() }, [yukle])
 
-  function resetFilters() {
-    setSelectedBayi('all')
-    setSelectedKategori('all')
-    setStartDate('')
-    setEndDate('')
-  }
-
-  function exportToCsv() {
-    if (satislar.length === 0) {
-      toast.error('Dışa aktarılacak veri yok')
-      return
-    }
-
-    const blob = new Blob([dealerSalesCsv(satislar)], { type: 'text/csv;charset=utf-8' })
-    const url = URL.createObjectURL(blob)
+  function indir() {
+    if (!ozet?.satislar.length) return
+    const url = URL.createObjectURL(new Blob([dealerSalesCsv(ozet.satislar)], { type: 'text/csv;charset=utf-8' }))
     const link = document.createElement('a')
     link.href = url
-    link.download = `bayi-satislari-${new Date().toISOString().split('T')[0]}.csv`
+    link.download = `bayi-satislari-${new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Istanbul' })}.csv`
     document.body.appendChild(link)
     link.click()
     link.remove()
     window.setTimeout(() => URL.revokeObjectURL(url), 1000)
-    toast.success('CSV dosyası indirildi')
   }
 
-  if (loading) {
-    return (
-      <div className="flex items-center justify-center min-h-screen">
-        <div className="w-12 h-12 border-4 border-brand border-t-transparent rounded-full animate-spin" />
+  const satislar = ozet?.satislar || []
+  return <div className="grid min-w-0 gap-4">
+    <div><h1>Bayi Satışları</h1><p className="mt-2 max-w-3xl text-sm leading-6 text-gray-600">Bayilerin kendi hesabıyla verdiği, ödemesi tamamlanan siparişler. İptal edilen ve ödemesi beklenen siparişler sayılmaz.</p></div>
+
+    <section className="grid gap-3 rounded-lg bg-white p-4 shadow-sm sm:grid-cols-2 lg:grid-cols-4" aria-label="Filtreler">
+      <label className="block min-w-0 text-sm"><span className="mb-1 block font-medium">Bayi</span><select className={field} value={bayiId} onChange={event => setBayiId(event.target.value)}>
+        <option value="">Tüm bayiler</option>{bayiler.map(bayi => <option key={bayi.id} value={bayi.id}>{bayi.bayi_adi} ({bayi.bayii_kodu}){!bayi.aktif && ' · pasif'}</option>)}</select></label>
+      <label className="block min-w-0 text-sm"><span className="mb-1 block font-medium">İlk gün</span><input type="date" className={field} value={baslangic} max={bitis || undefined} onChange={event => setBaslangic(event.target.value)} /></label>
+      <label className="block min-w-0 text-sm"><span className="mb-1 block font-medium">Son gün (dahil)</span><input type="date" className={field} value={bitis} min={baslangic || undefined} onChange={event => setBitis(event.target.value)} /></label>
+      <div className="flex items-end gap-2">
+        <button type="button" className={`${button} border border-gray-300`} onClick={() => { setBayiId(''); setBaslangic(''); setBitis('') }}><RotateCcw className="h-4 w-4" aria-hidden="true" />Sıfırla</button>
+        <button type="button" className={`${button} bg-brand text-white`} disabled={durum !== 'ready' || !satislar.length} onClick={indir}><Download className="h-4 w-4" aria-hidden="true" />CSV indir</button>
       </div>
-    )
-  }
+    </section>
 
-  return (
-    <div className="min-w-0">
-      {/* Header */}
-      <div className="mb-8">
-        <h1 className="text-3xl font-bold text-gray-800 flex items-center gap-3">
-          <BarChart3 className="w-8 h-8 text-brand" />
-          Bayi Satış Raporları
-        </h1>
-        <p className="text-gray-600 mt-2">
-          Bayi bazlı satış performansını izleyin ve raporlayın
-        </p>
-      </div>
-
-      {/* İstatistikler */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mb-8">
-        <div className="bg-white rounded-lg shadow p-6">
-          <div className="flex items-center justify-between">
-            <div>
-              <p className="text-sm text-gray-600 mb-1">Toplam Satış</p>
-              <p className="text-2xl font-bold text-gray-800">
-                {formatPrice(stats.toplamSatis)}
-              </p>
-            </div>
-            <div className="w-12 h-12 bg-green-100 rounded-full flex items-center justify-center">
-              <DollarSign className="w-6 h-6 text-green-600" />
-            </div>
-          </div>
-        </div>
-
-        <div className="bg-white rounded-lg shadow p-6">
-          <div className="flex items-center justify-between">
-            <div>
-              <p className="text-sm text-gray-600 mb-1">Toplam Sipariş</p>
-              <p className="text-2xl font-bold text-gray-800">{stats.toplamSiparis}</p>
-            </div>
-            <div className="w-12 h-12 bg-blue-100 rounded-full flex items-center justify-center">
-              <TrendingUp className="w-6 h-6 text-blue-600" />
-            </div>
-          </div>
-        </div>
-
-        <div className="bg-white rounded-lg shadow p-6">
-          <div className="flex items-center justify-between">
-            <div>
-              <p className="text-sm text-gray-600 mb-1">Toplam Ürün</p>
-              <p className="text-2xl font-bold text-gray-800">{stats.toplamUrunAdedi}</p>
-            </div>
-            <div className="w-12 h-12 bg-purple-100 rounded-full flex items-center justify-center">
-              <Package className="w-6 h-6 text-purple-600" />
-            </div>
-          </div>
-        </div>
-      </div>
-
-      {/* Filtreler */}
-      <div className="bg-white rounded-lg shadow p-6 mb-8">
-        <div className="flex items-center gap-2 mb-4">
-          <Filter className="w-5 h-5 text-gray-600" />
-          <h2 className="text-lg font-semibold text-gray-800">Filtreler</h2>
-        </div>
-
-        <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
-          {/* Bayi Seçimi */}
-          <div>
-            <label className="block text-sm font-medium text-gray-700 mb-2">
-              Bayi
-            </label>
-            <select
-              value={selectedBayi}
-              onChange={(e) => setSelectedBayi(e.target.value)}
-              className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-emerald-700 focus:border-transparent"
-            >
-              <option value="all">Tüm Bayiler</option>
-              {bayiler.map((bayi) => (
-                <option key={bayi.id} value={bayi.id}>
-                  {bayi.bayi_adi} ({bayi.bayii_kodu})
-                </option>
-              ))}
-            </select>
-          </div>
-
-          {/* Başlangıç Tarihi */}
-          <div>
-            <label className="block text-sm font-medium text-gray-700 mb-2">
-              Başlangıç Tarihi
-            </label>
-            <input
-              type="date"
-              value={startDate}
-              onChange={(e) => setStartDate(e.target.value)}
-              className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-emerald-700 focus:border-transparent"
-            />
-          </div>
-
-          {/* Bitiş Tarihi */}
-          <div>
-            <label className="block text-sm font-medium text-gray-700 mb-2">
-              Bitiş Tarihi
-            </label>
-            <input
-              type="date"
-              value={endDate}
-              onChange={(e) => setEndDate(e.target.value)}
-              className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-emerald-700 focus:border-transparent"
-            />
-          </div>
-
-          {/* Filtre Butonları */}
-          <div className="flex items-end gap-2">
-            <button
-              onClick={resetFilters}
-              className="flex-1 px-4 py-2 border border-gray-300 text-gray-700 rounded-lg hover:bg-gray-50 transition"
-            >
-              Sıfırla
-            </button>
-            <button
-              onClick={exportToCsv}
-              className="flex-1 px-4 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700 transition flex items-center justify-center gap-2"
-              title="CSV indir (Excel ile açılır)"
-            >
-              <Download className="w-4 h-4" />
-              <span className="whitespace-nowrap">CSV indir</span>
-            </button>
-          </div>
-        </div>
-      </div>
-
-      {/* Satışlar Tablosu */}
-      <div className="bg-white rounded-lg shadow overflow-hidden">
-        {satislar.length === 0 ? (
-          <div className="text-center py-12">
-            <BarChart3 className="w-16 h-16 text-gray-400 mx-auto mb-4" />
-            <p className="text-gray-600">
-              {selectedBayi !== 'all' || startDate || endDate
-                ? 'Seçilen kriterlere uygun satış bulunamadı'
-                : 'Henüz bayi satışı bulunmuyor'}
-            </p>
-          </div>
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="min-w-full divide-y divide-gray-200">
-              <thead className="bg-gray-50">
-                <tr>
-                  <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                    Tarih
-                  </th>
-                  <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                    Bayii Kodu
-                  </th>
-                  <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                    Bayi Adı
-                  </th>
-                  <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                    Sipariş ID
-                  </th>
-                  <th className="px-6 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">
-                    Ürün Adedi
-                  </th>
-                  <th className="px-6 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">
-                    Toplam Tutar
-                  </th>
-                </tr>
-              </thead>
-              <tbody className="bg-white divide-y divide-gray-200">
-                {satislar.map((satis) => (
-                  <tr key={satis.id} className="hover:bg-gray-50">
-                    <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-600">
-                      {new Date(satis.satis_tarihi).toLocaleDateString('tr-TR')}
-                    </td>
-                    <td className="px-6 py-4 whitespace-nowrap">
-                      <span className="font-mono text-sm font-semibold text-gray-900">
-                        {satis.bayi?.bayii_kodu || '-'}
-                      </span>
-                    </td>
-                    <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900">
-                      {satis.bayi?.bayi_adi || '-'}
-                    </td>
-                    <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-600 font-mono">
-                      {satis.siparis_id.slice(0, 8)}...
-                    </td>
-                    <td className="px-6 py-4 whitespace-nowrap text-right text-sm text-gray-900">
-                      {satis.urun_adedi}
-                    </td>
-                    <td className="px-6 py-4 whitespace-nowrap text-right text-sm font-semibold text-gray-900">
-                      {formatPrice(satis.toplam_tutar)}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </div>
-
-      {/* Sonuç Sayısı */}
-      {satislar.length > 0 && (
-        <div className="mt-4 text-sm text-gray-600 text-center">
-          Toplam {satislar.length} satış kaydı gösteriliyor
-        </div>
-      )}
-    </div>
-  )
+    {durum === 'loading' ? <div role="status" className="rounded-lg bg-white p-5 shadow-sm">Satışlar yükleniyor…</div>
+      : durum === 'error' || !ozet ? <div role="alert" className="rounded-lg bg-white p-5 text-red-700 shadow-sm">Satışlar yüklenemedi. <button type="button" className="min-h-11 px-2 font-semibold underline" onClick={() => void yukle()}>Tekrar dene</button></div>
+      : <>
+        <dl className="grid gap-3 sm:grid-cols-3">
+          {[['Toplam satış', formatPrice(Number(ozet.toplam_tutar))], ['Sipariş', String(ozet.siparis_sayisi)], ['Ortalama sipariş', ozet.siparis_sayisi ? formatPrice(Number(ozet.toplam_tutar) / ozet.siparis_sayisi) : '-']].map(([name, value]) =>
+            <div key={name} className="min-w-0 rounded-lg bg-white p-4 shadow-sm"><dt className="text-sm text-gray-600">{name}</dt><dd className="mt-1 break-words text-xl font-bold">{value}</dd></div>)}
+        </dl>
+        {!satislar.length ? <p className="rounded-lg bg-white p-5 text-sm text-gray-600 shadow-sm">{bayiId || baslangic || bitis ? 'Seçilen filtrelere uyan satış yok.' : 'Henüz ödemesi tamamlanmış bayi siparişi yok.'}</p>
+          : <div className="min-w-0 overflow-x-auto rounded-lg bg-white shadow-sm" role="region" aria-label="Bayi siparişleri" tabIndex={0}><table className="w-full min-w-[640px] text-sm">
+            <thead className="bg-gray-50 text-left"><tr>{['Tarih', 'Bayi', 'Sipariş no', 'Ürün çeşidi', 'Toplam tutar'].map((name, index) => <th key={name} scope="col" className={`px-4 py-3 font-medium ${index > 2 ? 'text-right' : ''}`}>{name}</th>)}</tr></thead>
+            <tbody className="divide-y divide-gray-200">{satislar.slice(0, GOSTERILEN).map(satis => <tr key={satis.siparis_id}>
+              <td className="whitespace-nowrap px-4 py-3">{gun(satis.satis_tarihi)}</td>
+              <td className="px-4 py-3">{satis.bayi_adi}<small className="block text-gray-600">{satis.bayii_kodu}</small></td>
+              <td className="break-all px-4 py-3">{satis.siparis_no}</td>
+              <td className="px-4 py-3 text-right">{satis.urun_cesidi}</td>
+              <td className="whitespace-nowrap px-4 py-3 text-right font-semibold">{formatPrice(Number(satis.toplam_tutar))}</td>
+            </tr>)}</tbody></table></div>}
+        {satislar.length > GOSTERILEN && <p className="text-sm text-gray-600">Son {GOSTERILEN} sipariş gösteriliyor. Toplamlar bütün siparişleri, CSV dosyası son {satislar.length} siparişi kapsar.</p>}
+      </>}
+  </div>
 }

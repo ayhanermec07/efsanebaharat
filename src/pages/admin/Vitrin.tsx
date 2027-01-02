@@ -4,6 +4,7 @@ import toast from 'react-hot-toast'
 import HomeHero from '../../components/HomeHero'
 import { ImageUpload } from '../../components/ImageUpload'
 import { SiteImage } from '../../components/SiteImage'
+import { ProductSearch } from '../../components/admin/ProductSearch'
 import { useTheme } from '../../contexts/ThemeContext'
 import { loadAdminProducts, type AdminProduct } from '../../lib/admin-product-list'
 import type { RecipeCard } from '../../lib/recipe'
@@ -16,7 +17,6 @@ import { DEFAULT_VITRIN, emptySlide, readVitrin, shortTitle, siteLink, VITRIN_LI
 const field = 'min-h-11 w-full min-w-0 rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm'
 const small = 'inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-lg border border-gray-300 bg-white disabled:opacity-40'
 const box = 'min-w-0 rounded-lg bg-white p-4 shadow-sm sm:p-5'
-const lower = (text: string) => text.toLocaleLowerCase('tr')
 const title = (slide: VitrinSlide) => `${slide.baslik} ${slide.vurgu}`.trim()
 const PAGES = [['/urunler', 'Tüm ürünler'], ['/en-cok-satan', 'Çok satanlar'], ['/kampanyalar', 'Kampanyalar'], ['/tarifler', 'Tarif defteri']]
 
@@ -226,24 +226,6 @@ function LinkPicker({ value, hasProduct, recipes, onChange }: { value: string; h
       <option value="baska">Başka bir adres…</option>
     </select></Label>
     {other && <input className={field} aria-label="Düğme adresi" placeholder="/urunler" maxLength={VITRIN_MAX.baglanti} value={value} onChange={event => onChange(event.target.value)} />}
-  </div>
-}
-
-function ProductSearch({ products, onPick }: { products: AdminProduct[]; onPick: (product: AdminProduct) => void }) {
-  const [search, setSearch] = useState('')
-  const words = lower(search).split(/\s+/).filter(Boolean)
-  const found = words.length ? products.filter(product => words.every(word => lower(`${product.urun_adi} ${product.marka}`).includes(word))).sort((a, b) => Number(b.aktif_durum) - Number(a.aktif_durum)).slice(0, 8) : []
-  const pick = (product: AdminProduct) => { onPick(product); setSearch('') }
-  return <div className="grid min-w-0 gap-2">
-    <input className={field} type="search" aria-label="Ürün ara" placeholder="Ürün ara: adını yazın" value={search} onChange={event => setSearch(event.target.value)} onKeyDown={event => {
-      if (event.key !== 'Enter') return
-      event.preventDefault()
-      if (found[0]) pick(found[0])
-    }} />
-    {words.length > 0 && <ul className="grid overflow-hidden rounded-lg border border-gray-200">{found.map(product => <li key={product.id}><button type="button" onClick={() => pick(product)} className="flex min-h-14 w-full items-center gap-3 px-3 py-2 text-left text-sm hover:bg-gray-50">
-      <SiteImage variant="thumb" src={product.gorsel || ''} alt="" sizes="40px" className="h-10 w-10 shrink-0 rounded object-contain" />
-      <span className="min-w-0 break-words">{displayName(product.urun_adi)}{product.marka && ` (${displayName(product.marka)})`}{!product.aktif_durum && ' · satışta değil'}</span></button></li>)}
-      {!found.length && <li className="p-3 text-sm text-gray-600">Ürün bulunamadı.</li>}</ul>}
   </div>
 }
 
